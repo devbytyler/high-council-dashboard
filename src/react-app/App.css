@@ -1,6 +1,6 @@
 #root {
 	width: 100%;
-	max-width: 960px;
+	max-width: 1080px;
 	margin: 0 auto;
 	padding: 1.5rem;
 	box-sizing: border-box;
@@ -31,6 +31,33 @@
 
 .dashboard-header h1 {
 	margin-bottom: 0;
+	font-size: 1.55rem;
+}
+
+.header-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.65rem;
+}
+
+.header-action-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	height: 38px;
+	padding: 0 0.8rem;
+	border: 1px solid #cfd7e3;
+	border-radius: 8px;
+	background: #fff;
+	color: #213547;
+	font-size: 0.9rem;
+	font-weight: 500;
+}
+
+.header-action-btn:hover {
+	background: #f3f6fa;
+	border-color: #b8c4d6;
 }
 
 .eyebrow {
@@ -49,40 +76,25 @@
 .user-menu-trigger {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.45rem;
-	padding: 0.45rem 0.7rem;
-	border: 1px solid transparent;
-	border-radius: 999px;
-	background: transparent;
+	justify-content: center;
+	width: 38px;
+	height: 38px;
+	padding: 0;
+	border: 1px solid #cfd7e3;
+	border-radius: 8px;
+	background: #fff;
 	color: #213547;
-	font-size: 0.95rem;
 }
 
 .user-menu-trigger:hover,
 .user-menu-trigger[aria-expanded="true"] {
-	background: #e9eef5;
-	border-color: #d3dce8;
-}
-
-.user-greeting {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
+	background: #f3f6fa;
+	border-color: #b8c4d6;
 }
 
 .user-avatar {
 	color: #4a6282;
 	flex-shrink: 0;
-}
-
-.user-chevron {
-	color: #6b7c93;
-	transition: transform 0.15s ease;
-	flex-shrink: 0;
-}
-
-.user-chevron.is-open {
-	transform: rotate(180deg);
 }
 
 .user-dropdown {
@@ -98,10 +110,19 @@
 	z-index: 10;
 }
 
-.user-dropdown-email {
-	margin: 0;
+.user-dropdown-header {
 	padding: 0.45rem 0.65rem 0.55rem;
 	border-bottom: 1px solid #edf1f6;
+}
+
+.user-greeting {
+	margin: 0;
+	font-size: 0.9rem;
+	color: #162a45;
+}
+
+.user-dropdown-email {
+	margin: 0.15rem 0 0;
 	font-size: 0.8rem;
 	color: #607086;
 	overflow-wrap: anywhere;
@@ -127,18 +148,6 @@
 	color: #162a45;
 }
 
-.dashboard-filters {
-	display: flex;
-	align-items: center;
-	gap: 0.65rem;
-}
-
-.filter-label {
-	font-size: 0.9rem;
-	font-weight: 600;
-	color: #4a6282;
-}
-
 .filter-select-wrap {
 	position: relative;
 	display: inline-flex;
@@ -148,20 +157,21 @@
 .filter-select {
 	appearance: none;
 	-webkit-appearance: none;
-	min-width: 170px;
-	padding: 0.5rem 2.25rem 0.5rem 0.85rem;
+	height: 38px;
+	min-width: 140px;
+	padding: 0 2.15rem 0 0.8rem;
 	border: 1px solid #cfd7e3;
 	border-radius: 8px;
 	background: #fff;
 	color: #162a45;
 	font: inherit;
-	font-size: 0.95rem;
+	font-size: 0.9rem;
 	cursor: pointer;
 }
 
 .filter-select-icon {
 	position: absolute;
-	right: 0.7rem;
+	right: 0.65rem;
 	color: #5b6d85;
 	pointer-events: none;
 }

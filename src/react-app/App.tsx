@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronDown, CircleUserRound, LogOut } from "lucide-react";
+import { ChevronDown, CircleUserRound, Download, LogOut } from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
@@ -208,65 +208,67 @@ function App() {
 						<p className="eyebrow">Spring Creek South Stake</p>
 						<h1>Temple and Family History Dashboard</h1>
 					</div>
-					<div className="user-menu" ref={userMenuRef}>
-						<button
-							type="button"
-							className="user-menu-trigger"
-							aria-haspopup="menu"
-							aria-expanded={userMenuOpen}
-							onClick={() => setUserMenuOpen((open) => !open)}
-							disabled={busy}
-						>
-							<CircleUserRound className="user-avatar" size={20} aria-hidden="true" />
-							<span className="user-greeting">
-								Hello, <strong>{formatUsername(user.email)}</strong>
-							</span>
-							<ChevronDown
-								className={`user-chevron${userMenuOpen ? " is-open" : ""}`}
-								size={16}
-								aria-hidden="true"
-							/>
+					<div className="header-actions">
+						<div className="filter-select-wrap">
+							<select
+								id="ward-filter"
+								aria-label="Filter by ward"
+								className="filter-select"
+								value={selectedWard}
+								onChange={(event) => setSelectedWard(event.target.value)}
+								disabled={loadingKpis && !kpis}
+							>
+								<option value="">Stake</option>
+								{(kpis?.wards ?? []).map((ward) => (
+									<option key={ward} value={ward}>
+										{ward} Ward
+									</option>
+								))}
+							</select>
+							<ChevronDown className="filter-select-icon" size={16} aria-hidden="true" />
+						</div>
+
+						<button type="button" className="header-action-btn">
+							<Download size={15} aria-hidden="true" />
+							<span>Export</span>
 						</button>
-						{userMenuOpen && (
-							<div className="user-dropdown" role="menu">
-								<p className="user-dropdown-email">{user.email}</p>
-								<button
-									type="button"
-									role="menuitem"
-									className="user-dropdown-item"
-									onClick={signOut}
-									disabled={busy}
-								>
-									<LogOut size={15} aria-hidden="true" />
-									<span>{busy ? "Signing out..." : "Sign out"}</span>
-								</button>
-							</div>
-						)}
+
+						<div className="user-menu" ref={userMenuRef}>
+							<button
+								type="button"
+								className="user-menu-trigger"
+								aria-label={`Account menu for ${formatUsername(user.email)}`}
+								aria-haspopup="menu"
+								aria-expanded={userMenuOpen}
+								title={user.email}
+								onClick={() => setUserMenuOpen((open) => !open)}
+								disabled={busy}
+							>
+								<CircleUserRound className="user-avatar" size={18} aria-hidden="true" />
+							</button>
+							{userMenuOpen && (
+								<div className="user-dropdown" role="menu">
+									<div className="user-dropdown-header">
+										<p className="user-greeting">
+											Hello, <strong>{formatUsername(user.email)}</strong>
+										</p>
+										<p className="user-dropdown-email">{user.email}</p>
+									</div>
+									<button
+										type="button"
+										role="menuitem"
+										className="user-dropdown-item"
+										onClick={signOut}
+										disabled={busy}
+									>
+										<LogOut size={15} aria-hidden="true" />
+										<span>{busy ? "Signing out..." : "Sign out"}</span>
+									</button>
+								</div>
+							)}
+						</div>
 					</div>
 				</header>
-
-				<div className="dashboard-filters">
-					<label htmlFor="ward-filter" className="filter-label">
-						Scope
-					</label>
-					<div className="filter-select-wrap">
-						<select
-							id="ward-filter"
-							className="filter-select"
-							value={selectedWard}
-							onChange={(event) => setSelectedWard(event.target.value)}
-							disabled={loadingKpis && !kpis}
-						>
-							<option value="">Stake</option>
-							{(kpis?.wards ?? []).map((ward) => (
-								<option key={ward} value={ward}>
-									{ward} Ward
-								</option>
-							))}
-						</select>
-						<ChevronDown className="filter-select-icon" size={16} aria-hidden="true" />
-					</div>
-				</div>
 
 				{error && <p id="access-error" role="alert">{error}</p>}
 

@@ -128,10 +128,11 @@ test("successful email entry is remembered across visits and checked again", asy
 		input.dispatchEvent(new window.Event("input", { bubbles: true }));
 	});
 	await submit();
-	assert.match(document.body.textContent, /Hello, member/);
+	assert.ok(document.querySelector(".user-menu-trigger"));
 	assert.equal(localStorage.getItem(storageKey), email);
 	assert.equal(document.querySelector("[role='menuitem']"), null);
 	await act(async () => document.querySelector(".user-menu-trigger").click());
+	assert.match(document.querySelector(".user-greeting").textContent, /Hello, member/);
 	assert.equal(document.querySelector("[role='menuitem']").textContent, "Sign out");
 	await act(async () => document.querySelector("[role='menuitem']").click());
 	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
@@ -153,7 +154,7 @@ test("a remembered email never grants access when the server rejects it", async 
 	assert.equal(document.querySelector("input"), null);
 	await submit();
 	assert.equal(document.querySelector("[role='alert']").textContent, "Access denied.");
-	assert.doesNotMatch(document.body.textContent, /Hello, member/);
+	assert.equal(document.querySelector(".user-menu-trigger"), null);
 	await act(async () => {
 		document.querySelector("button.secondary").click();
 	});
@@ -167,9 +168,9 @@ test("an existing session offers Continue rather than skipping the returning-use
 	await render();
 	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
 	assert.equal(localStorage.getItem(storageKey), email);
-	assert.doesNotMatch(document.body.textContent, /Hello, member/);
+	assert.equal(document.querySelector(".user-menu-trigger"), null);
 	await submit();
-	assert.match(document.body.textContent, /Hello, member/);
+	assert.ok(document.querySelector(".user-menu-trigger"));
 });
 
 test("unavailable browser storage does not prevent admission", async () => {
@@ -180,7 +181,7 @@ test("unavailable browser storage does not prevent admission", async () => {
 	};
 	await render();
 	await submit();
-	assert.match(document.body.textContent, /Hello, member/);
+	assert.ok(document.querySelector(".user-menu-trigger"));
 });
 
 test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
@@ -190,10 +191,11 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	await submit();
 	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 1);
 	assert.ok(document.querySelector(".user-menu svg.user-avatar"));
-	assert.match(document.querySelector(".user-greeting").textContent, /Hello, member/);
+	assert.equal(document.querySelector(".user-menu-trigger").textContent, "");
 	assert.equal(document.querySelector("[role='menu']"), null);
 	await act(async () => document.querySelector(".user-menu-trigger").click());
 	assert.ok(document.querySelector("[role='menu']"));
+	assert.match(document.querySelector(".user-greeting").textContent, /Hello, member/);
 	await act(async () => {
 		document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	});

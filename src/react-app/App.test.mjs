@@ -20,6 +20,47 @@ let createRoot;
 let requests;
 let loginStatus;
 let sessionStatus;
+let kpiStatus;
+
+const sampleKpis = {
+	scope: "Stake",
+	selectedWard: null,
+	wards: ["1st", "2nd"],
+	totalPeople: 53,
+	pde: {
+		complete: 17,
+		total: 53,
+		percent: 32.08,
+		planned: 4,
+		deferred: 3,
+	},
+	temple: {
+		complete: 3,
+		eligible: 8,
+		percent: 37.5,
+		planned: 1,
+		notYetEligible: 45,
+	},
+};
+
+const wardKpisByWard = {
+	"1st": {
+		scope: "1st Ward",
+		selectedWard: "1st",
+		wards: ["1st", "2nd"],
+		totalPeople: 5,
+		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
+		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
+	},
+	"2nd": {
+		scope: "2nd Ward",
+		selectedWard: "2nd",
+		wards: ["1st", "2nd"],
+		totalPeople: 10,
+		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
+		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
+	},
+};
 
 before(async () => {
 	({ createRoot } = await import("react-dom/client"));
@@ -37,8 +78,18 @@ beforeEach(() => {
 	requests = [];
 	loginStatus = 200;
 	sessionStatus = 401;
+	kpiStatus = 200;
 	globalThis.fetch = async (path, options) => {
 		requests.push({ path, options });
+		if (path.startsWith("/api/dashboard/kpis")) {
+			const url = new URL(path, "https://dashboard.example");
+			const ward = url.searchParams.get("ward");
+			const payload = ward ? wardKpisByWard[ward] : sampleKpis;
+			return Response.json(
+				kpiStatus === 200 ? payload : { error: "Unable to load metrics." },
+				{ status: kpiStatus },
+			);
+		}
 		const status = path === "/api/session" ? sessionStatus : loginStatus;
 		return Response.json(
 			status === 200 ? { email } : { error: "Access denied." },
@@ -77,9 +128,12 @@ test("successful email entry is remembered across visits and checked again", asy
 		input.dispatchEvent(new window.Event("input", { bubbles: true }));
 	});
 	await submit();
-	assert.match(document.body.textContent, /You have access as/);
+	assert.match(document.body.textContent, /Hello, member/);
 	assert.equal(localStorage.getItem(storageKey), email);
-	await act(async () => document.querySelector("button").click());
+	assert.equal(document.querySelector("[role='menuitem']"), null);
+	await act(async () => document.querySelector(".user-menu-trigger").click());
+	assert.equal(document.querySelector("[role='menuitem']").textContent, "Sign out");
+	await act(async () => document.querySelector("[role='menuitem']").click());
 	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
 	assert.equal(localStorage.getItem(storageKey), email);
 	await act(async () => root.unmount());
@@ -99,7 +153,7 @@ test("a remembered email never grants access when the server rejects it", async 
 	assert.equal(document.querySelector("input"), null);
 	await submit();
 	assert.equal(document.querySelector("[role='alert']").textContent, "Access denied.");
-	assert.doesNotMatch(document.body.textContent, /You have access as/);
+	assert.doesNotMatch(document.body.textContent, /Hello, member/);
 	await act(async () => {
 		document.querySelector("button.secondary").click();
 	});
@@ -113,9 +167,9 @@ test("an existing session offers Continue rather than skipping the returning-use
 	await render();
 	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
 	assert.equal(localStorage.getItem(storageKey), email);
-	assert.doesNotMatch(document.body.textContent, /You have access as/);
+	assert.doesNotMatch(document.body.textContent, /Hello, member/);
 	await submit();
-	assert.match(document.body.textContent, /You have access as/);
+	assert.match(document.body.textContent, /Hello, member/);
 });
 
 test("unavailable browser storage does not prevent admission", async () => {
@@ -126,5 +180,58 @@ test("unavailable browser storage does not prevent admission", async () => {
 	};
 	await render();
 	await submit();
-	assert.match(document.body.textContent, /You have access as/);
+	assert.match(document.body.textContent, /Hello, member/);
+});
+
+test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
+	sessionStatus = 200;
+	await render();
+	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 0);
+	await submit();
+	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 1);
+	assert.ok(document.querySelector(".user-menu svg.user-avatar"));
+	assert.match(document.querySelector(".user-greeting").textContent, /Hello, member/);
+	assert.equal(document.querySelector("[role='menu']"), null);
+	await act(async () => document.querySelector(".user-menu-trigger").click());
+	assert.ok(document.querySelector("[role='menu']"));
+	await act(async () => {
+		document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	});
+	assert.equal(document.querySelector("[role='menu']"), null);
+	const cards = [...document.querySelectorAll(".kpi-card")].map((card) => card.textContent);
+	assert.equal(cards.length, 3);
+	assert.match(cards[0], /Total People53/);
+	assert.match(cards[1], /PDE Complete %32\.1%/);
+	assert.match(cards[1], /17 of 53 complete/);
+	assert.match(cards[2], /Temple Complete %37\.5%/);
+	assert.match(cards[2], /3 of 8 eligible/);
+
+	const select = document.querySelector("#ward-filter");
+	const options = [...select.querySelectorAll("option")].map((o) => o.textContent);
+	assert.deepEqual(options, ["Stake", "1st Ward", "2nd Ward"]);
+
+	await act(async () => {
+		select.value = "2nd";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?ward=2nd"));
+	const secondWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
+	assert.match(secondWardCards[0], /Total People10/);
+	assert.match(secondWardCards[2], /Temple Complete %66\.7%/);
+
+	await act(async () => {
+		select.value = "1st";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	const firstWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
+	assert.match(firstWardCards[2], /Temple Complete %N\/A/);
+});
+
+test("KPI fetch failure displays an error alert", async () => {
+	sessionStatus = 200;
+	kpiStatus = 500;
+	await render();
+	await submit();
+	assert.equal(document.querySelector("[role='alert']").textContent, "Unable to load metrics.");
+	assert.equal(document.querySelectorAll(".kpi-card").length, 0);
 });

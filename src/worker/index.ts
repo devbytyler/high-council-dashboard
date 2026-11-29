@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
+import { computeStakeKpis, listWards, parseTempleFocusCsv } from "./dashboard.ts";
+import { templeFocusCsv } from "./templeFocusCsv.ts";
 
 type Bindings = {
 	ALLOWED_EMAILS?: string;
@@ -99,6 +101,14 @@ app.use("/api/*", async (c, next) => {
 });
 
 app.get("/api/session", (c) => c.json({ email: c.get("email") }));
-app.get("/api/", (c) => c.json({ name: "High Council Dashboard" }));
+app.get("/api/dashboard/kpis", (c) => {
+	const records = parseTempleFocusCsv(templeFocusCsv);
+	const ward = c.req.query("ward")?.trim();
+	if (ward && !listWards(records).includes(ward)) {
+		return c.json({ error: "Unknown ward." }, 400);
+	}
+	return c.json(computeStakeKpis(records, ward || undefined));
+});
+app.get("/api/", (c) => c.json({ name: "Temple and Family History Dashboard" }));
 
 export default app;

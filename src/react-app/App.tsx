@@ -1,8 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { ChevronDown, CircleUserRound, LogOut } from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
+type StakeKpis = {
+	scope: string;
+	selectedWard: string | null;
+	wards: string[];
+	totalPeople: number;
+	pde: {
+		complete: number;
+		total: number;
+		percent: number;
+		planned: number;
+		deferred: number;
+	};
+	temple: {
+		complete: number;
+		eligible: number;
+		percent: number;
+		planned: number;
+		notYetEligible: number;
+	};
+};
+
 const rememberedEmailKey = "dashboard.rememberedEmail";
 
 function readRememberedEmail() {
@@ -30,6 +52,30 @@ async function readUser(response: Response): Promise<User> {
 	return { email: data.email };
 }
 
+async function readKpis(response: Response): Promise<StakeKpis> {
+	const data = await response.json() as Partial<StakeKpis> & { error?: string };
+	if (!response.ok) {
+		throw new Error(data.error ?? "Unable to load dashboard metrics.");
+	}
+	if (
+		typeof data.totalPeople !== "number" ||
+		!Array.isArray(data.wards) ||
+		typeof data.pde?.percent !== "number" ||
+		typeof data.temple?.percent !== "number"
+	) {
+		throw new Error("Unable to load dashboard metrics.");
+	}
+	return data as StakeKpis;
+}
+
+function formatPercent(value: number) {
+	return `${value.toFixed(1)}%`;
+}
+
+function formatUsername(email: string) {
+	return email.split("@")[0] || email;
+}
+
 function App() {
 	const [user, setUser] = useState<User | null>(null);
 	const [email, setEmail] = useState("");
@@ -37,6 +83,30 @@ function App() {
 	const [checking, setChecking] = useState(true);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [kpis, setKpis] = useState<StakeKpis | null>(null);
+	const [selectedWard, setSelectedWard] = useState("");
+	const [loadingKpis, setLoadingKpis] = useState(false);
+	const [kpiError, setKpiError] = useState("");
+	const [userMenuOpen, setUserMenuOpen] = useState(false);
+	const userMenuRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		if (!userMenuOpen) return;
+		function handlePointerDown(event: MouseEvent) {
+			if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+				setUserMenuOpen(false);
+			}
+		}
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setUserMenuOpen(false);
+		}
+		document.addEventListener("mousedown", handlePointerDown);
+		document.addEventListener("keydown", handleKeyDown);
+		return () => {
+			document.removeEventListener("mousedown", handlePointerDown);
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [userMenuOpen]);
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -60,6 +130,38 @@ function App() {
 			});
 		return () => controller.abort();
 	}, []);
+
+	useEffect(() => {
+		if (!user) {
+			setKpis(null);
+			setSelectedWard("");
+			setKpiError("");
+			setLoadingKpis(false);
+			return;
+		}
+		const controller = new AbortController();
+		const url = selectedWard
+			? `/api/dashboard/kpis?ward=${encodeURIComponent(selectedWard)}`
+			: "/api/dashboard/kpis";
+		setLoadingKpis(true);
+		setKpiError("");
+		fetch(url, { signal: controller.signal })
+			.then(readKpis)
+			.then((data) => {
+				if (!controller.signal.aborted) setKpis(data);
+			})
+			.catch((err) => {
+				if (!controller.signal.aborted) {
+					setKpiError(
+						err instanceof Error ? err.message : "Unable to load dashboard metrics.",
+					);
+				}
+			})
+			.finally(() => {
+				if (!controller.signal.aborted) setLoadingKpis(false);
+			});
+		return () => controller.abort();
+	}, [user, selectedWard]);
 
 	async function signIn(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -86,6 +188,7 @@ function App() {
 	async function signOut() {
 		setBusy(true);
 		setError("");
+		setUserMenuOpen(false);
 		try {
 			const response = await fetch("/api/logout", { method: "POST" });
 			if (!response.ok) throw new Error("Unable to sign out. Please try again.");
@@ -97,18 +200,149 @@ function App() {
 		}
 	}
 
+	if (!checking && user) {
+		return (
+			<main className="dashboard">
+				<header className="dashboard-header">
+					<div>
+						<p className="eyebrow">Spring Creek South Stake</p>
+						<h1>Temple and Family History Dashboard</h1>
+					</div>
+					<div className="user-menu" ref={userMenuRef}>
+						<button
+							type="button"
+							className="user-menu-trigger"
+							aria-haspopup="menu"
+							aria-expanded={userMenuOpen}
+							onClick={() => setUserMenuOpen((open) => !open)}
+							disabled={busy}
+						>
+							<CircleUserRound className="user-avatar" size={20} aria-hidden="true" />
+							<span className="user-greeting">
+								Hello, <strong>{formatUsername(user.email)}</strong>
+							</span>
+							<ChevronDown
+								className={`user-chevron${userMenuOpen ? " is-open" : ""}`}
+								size={16}
+								aria-hidden="true"
+							/>
+						</button>
+						{userMenuOpen && (
+							<div className="user-dropdown" role="menu">
+								<p className="user-dropdown-email">{user.email}</p>
+								<button
+									type="button"
+									role="menuitem"
+									className="user-dropdown-item"
+									onClick={signOut}
+									disabled={busy}
+								>
+									<LogOut size={15} aria-hidden="true" />
+									<span>{busy ? "Signing out..." : "Sign out"}</span>
+								</button>
+							</div>
+						)}
+					</div>
+				</header>
+
+				<div className="dashboard-filters">
+					<label htmlFor="ward-filter" className="filter-label">
+						Scope
+					</label>
+					<div className="filter-select-wrap">
+						<select
+							id="ward-filter"
+							className="filter-select"
+							value={selectedWard}
+							onChange={(event) => setSelectedWard(event.target.value)}
+							disabled={loadingKpis && !kpis}
+						>
+							<option value="">Stake</option>
+							{(kpis?.wards ?? []).map((ward) => (
+								<option key={ward} value={ward}>
+									{ward} Ward
+								</option>
+							))}
+						</select>
+						<ChevronDown className="filter-select-icon" size={16} aria-hidden="true" />
+					</div>
+				</div>
+
+				{error && <p id="access-error" role="alert">{error}</p>}
+
+				{loadingKpis && !kpis ? (
+					<p role="status">Loading metrics...</p>
+				) : kpiError ? (
+					<p role="alert">{kpiError}</p>
+				) : kpis ? (
+					<section
+						aria-label={`${kpis.scope} KPIs`}
+						className={`kpi-grid${loadingKpis ? " is-loading" : ""}`}
+					>
+						<article className="kpi-card">
+							<h2 className="kpi-label">Total People</h2>
+							<p className="kpi-value">{kpis.totalPeople}</p>
+							<p className="kpi-meta">
+								{kpis.temple.eligible} temple-eligible · {kpis.temple.notYetEligible} not yet eligible
+							</p>
+						</article>
+
+						<article className="kpi-card">
+							<h2 className="kpi-label">PDE Complete %</h2>
+							<p className="kpi-value">{formatPercent(kpis.pde.percent)}</p>
+							<div
+								className="progress-track"
+								role="progressbar"
+								aria-label="PDE completion"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={Math.round(kpis.pde.percent)}
+							>
+								<div
+									className="progress-fill"
+									style={{ width: `${Math.min(100, Math.max(0, kpis.pde.percent))}%` }}
+								/>
+							</div>
+							<p className="kpi-meta">
+								{kpis.pde.complete} of {kpis.pde.total} complete · {kpis.pde.planned} planned · {kpis.pde.deferred} deferred
+							</p>
+						</article>
+
+						<article className="kpi-card">
+							<h2 className="kpi-label">Temple Complete %</h2>
+							<p className="kpi-value">
+								{kpis.temple.eligible === 0 ? "N/A" : formatPercent(kpis.temple.percent)}
+							</p>
+							<div
+								className="progress-track"
+								role="progressbar"
+								aria-label="Temple completion"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={Math.round(kpis.temple.percent)}
+							>
+								<div
+									className="progress-fill progress-fill--temple"
+									style={{ width: `${Math.min(100, Math.max(0, kpis.temple.percent))}%` }}
+								/>
+							</div>
+							<p className="kpi-meta">
+								{kpis.temple.eligible === 0
+									? `0 eligible · ${kpis.temple.notYetEligible} not yet eligible`
+									: `${kpis.temple.complete} of ${kpis.temple.eligible} eligible · ${kpis.temple.planned} planned`}
+							</p>
+						</article>
+					</section>
+				) : null}
+			</main>
+		);
+	}
+
 	return (
 		<main className="card">
-			<h1>High Council Dashboard</h1>
-			{checking ? <p role="status">Checking access...</p> : user ? (
-				<>
-					<h2>Welcome</h2>
-					<p>You have access as <strong>{user.email}</strong>.</p>
-					<button onClick={signOut} disabled={busy}>
-						{busy ? "Signing out..." : "Sign out"}
-					</button>
-				</>
-			) : (
+			<p className="eyebrow">Spring Creek South Stake</p>
+			<h1>Temple and Family History Dashboard</h1>
+			{checking ? <p role="status">Checking access...</p> : (
 				<>
 					<p>{rememberedEmail
 						? "Welcome back. Continue with your remembered email address."

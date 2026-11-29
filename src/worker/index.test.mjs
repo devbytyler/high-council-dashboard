@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Hono } from "hono";
 import { setSignedCookie } from "hono/cookie";
 import app from "./index.ts";
+import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 
 const env = {
 	ALLOWED_EMAILS: " member@example.com , second@example.com ",
@@ -111,4 +112,84 @@ test("logout clears the browser session cookie", async () => {
 	const response = await request("/api/logout", { method: "POST", cookie });
 	assert.equal(response.status, 200);
 	assert.match(response.headers.get("set-cookie"), /dashboard_session=;.*Max-Age=0/);
+});
+
+test("dashboard KPIs require authentication and support stake and ward filtering", async () => {
+	assert.equal((await request("/api/dashboard/kpis")).status, 401);
+	const cookie = await login();
+	const stakeResponse = await request("/api/dashboard/kpis", { cookie });
+	assert.equal(stakeResponse.status, 200);
+	assert.deepEqual(await stakeResponse.json(), {
+		scope: "Stake",
+		selectedWard: null,
+		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
+		totalPeople: 53,
+		pde: {
+			complete: 17,
+			total: 53,
+			percent: 32.08,
+			planned: 4,
+			deferred: 3,
+		},
+		temple: {
+			complete: 3,
+			eligible: 8,
+			percent: 37.5,
+			planned: 1,
+			notYetEligible: 45,
+		},
+	});
+
+	const wardResponse = await request("/api/dashboard/kpis?ward=2nd", { cookie });
+	assert.equal(wardResponse.status, 200);
+	assert.deepEqual(await wardResponse.json(), {
+		scope: "2nd Ward",
+		selectedWard: "2nd",
+		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
+		totalPeople: 10,
+		pde: {
+			complete: 3,
+			total: 10,
+			percent: 30,
+			planned: 0,
+			deferred: 0,
+		},
+		temple: {
+			complete: 2,
+			eligible: 3,
+			percent: 66.67,
+			planned: 0,
+			notYetEligible: 7,
+		},
+	});
+
+	const unknownWard = await request("/api/dashboard/kpis?ward=99th", { cookie });
+	assert.equal(unknownWard.status, 400);
+});
+
+test("CSV parser handles quoted fields, CRLF lines, footer rows, and empty input", () => {
+	const sample = [
+		"Ward,Name,Age,M|F,Convert,Baptism,Priesthood,PDE,PDE Date,Temple,Temple Date,Notes",
+		'1st,"Doe, Jane",14,F,TRUE,1/1/26,N/A,Yes,2/1/26,Yes,3/1/26,"Note with, comma and ""quotes"""',
+		'2nd,"Smith, Sam",11,M,FALSE,,,Defer,,Not Yet Eligible,,',
+		",,,,,,,50.00%,,100.00%,,",
+	].join("\r\n");
+
+	const records = parseTempleFocusCsv(sample);
+	assert.equal(records.length, 2);
+	assert.equal(records[0].name, "Doe, Jane");
+	assert.equal(records[0].notes, 'Note with, comma and "quotes"');
+
+	const kpis = computeStakeKpis(records);
+	assert.equal(kpis.totalPeople, 2);
+	assert.equal(kpis.pde.percent, 50);
+	assert.equal(kpis.pde.deferred, 1);
+	assert.equal(kpis.temple.percent, 100);
+	assert.equal(kpis.temple.eligible, 1);
+	assert.equal(kpis.temple.notYetEligible, 1);
+
+	const emptyKpis = computeStakeKpis(parseTempleFocusCsv("Ward,Name\n"));
+	assert.equal(emptyKpis.totalPeople, 0);
+	assert.equal(emptyKpis.pde.percent, 0);
+	assert.equal(emptyKpis.temple.percent, 0);
 });

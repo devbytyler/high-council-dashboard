@@ -7,6 +7,7 @@ type User = { email: string };
 type PersonSummary = {
 	id: string;
 	name: string;
+	ward: string;
 	convert: boolean;
 };
 
@@ -382,7 +383,8 @@ function App() {
 								<ul className="people-list">
 									{visiblePeople.map((person) => (
 										<li key={person.id} className="people-item">
-											{person.name}
+											<span className="people-ward">{person.ward} Ward</span>
+											<span className="people-name">{person.name}</span>
 										</li>
 									))}
 								</ul>

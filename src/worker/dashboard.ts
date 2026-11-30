@@ -16,6 +16,7 @@ export type PersonRecord = {
 export type PersonSummary = {
 	id: string;
 	name: string;
+	ward: string;
 	convert: boolean;
 };
 
@@ -182,6 +183,7 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 		people: filtered.map((person, index) => ({
 			id: `${person.ward}-${index}`,
 			name: person.name,
+			ward: person.ward,
 			convert: person.convert,
 		})),
 	};

@@ -123,6 +123,7 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	assert.equal(stakeBody.people.length, 53);
 	assert.equal(stakeBody.people.filter((p) => p.convert).length, 14);
 	assert.equal(stakeBody.people[0].name, "Carter, Melody");
+	assert.equal(stakeBody.people[0].ward, "1st");
 	assert.equal(stakeBody.people[0].convert, false);
 	assert.deepEqual({ ...stakeBody, people: undefined }, {
 		scope: "Stake",

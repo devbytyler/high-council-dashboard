@@ -329,10 +329,25 @@
 }
 
 .people-item {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
 	padding: 0.75rem 1.5rem;
 	font-size: 0.95rem;
 	color: #162a45;
 	border-bottom: 1px solid #edf1f6;
+}
+
+.people-ward {
+	min-width: 4.5rem;
+	padding: 0.15rem 0.55rem;
+	border-radius: 999px;
+	background: #f0f4f8;
+	font-size: 0.8rem;
+	font-weight: 500;
+	color: #4a6282;
+	text-align: center;
+	white-space: nowrap;
 }
 
 .people-item:last-child {

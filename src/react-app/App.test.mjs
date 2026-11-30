@@ -41,6 +41,10 @@ const sampleKpis = {
 		planned: 1,
 		notYetEligible: 45,
 	},
+	people: [
+		{ id: "1st-0", name: "Carter, Melody", convert: false },
+		{ id: "2nd-1", name: "Dimas, Samantha", convert: true },
+	],
 };
 
 const wardKpisByWard = {
@@ -51,6 +55,7 @@ const wardKpisByWard = {
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
+		people: [{ id: "1st-0", name: "Carter, Melody", convert: false }],
 	},
 	"2nd": {
 		scope: "2nd Ward",
@@ -59,6 +64,7 @@ const wardKpisByWard = {
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
+		people: [{ id: "2nd-0", name: "Dimas, Samantha", convert: true }],
 	},
 };
 
@@ -207,6 +213,23 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	assert.match(cards[1], /17 of 53 complete/);
 	assert.match(cards[2], /Temple Complete %37\.5%/);
 	assert.match(cards[2], /3 of 8 eligible/);
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-item")].map((item) => item.textContent),
+		["Carter, Melody", "Dimas, Samantha"],
+	);
+
+	const recentConvertBtn = document.querySelector(".filter-pill");
+	assert.equal(recentConvertBtn.textContent, "Recent Convert");
+	assert.equal(recentConvertBtn.getAttribute("aria-pressed"), "false");
+	await act(async () => recentConvertBtn.click());
+	assert.equal(recentConvertBtn.getAttribute("aria-pressed"), "true");
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-item")].map((item) => item.textContent),
+		["Dimas, Samantha"],
+	);
+	assert.equal(document.querySelector(".people-count").textContent, "1");
+	await act(async () => recentConvertBtn.click());
+	assert.equal(document.querySelectorAll(".people-item").length, 2);
 
 	const select = document.querySelector("#ward-filter");
 	const options = [...select.querySelectorAll("option")].map((o) => o.textContent);
@@ -220,6 +243,10 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	const secondWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(secondWardCards[0], /Total People10/);
 	assert.match(secondWardCards[2], /Temple Complete %66\.7%/);
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-item")].map((item) => item.textContent),
+		["Dimas, Samantha"],
+	);
 
 	await act(async () => {
 		select.value = "1st";

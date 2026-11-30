@@ -4,6 +4,12 @@ import { ChevronDown, CircleUserRound, Download, LogOut } from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
+type PersonSummary = {
+	id: string;
+	name: string;
+	convert: boolean;
+};
+
 type StakeKpis = {
 	scope: string;
 	selectedWard: string | null;
@@ -23,6 +29,7 @@ type StakeKpis = {
 		planned: number;
 		notYetEligible: number;
 	};
+	people: PersonSummary[];
 };
 
 const rememberedEmailKey = "dashboard.rememberedEmail";
@@ -60,6 +67,7 @@ async function readKpis(response: Response): Promise<StakeKpis> {
 	if (
 		typeof data.totalPeople !== "number" ||
 		!Array.isArray(data.wards) ||
+		!Array.isArray(data.people) ||
 		typeof data.pde?.percent !== "number" ||
 		typeof data.temple?.percent !== "number"
 	) {
@@ -85,6 +93,7 @@ function App() {
 	const [error, setError] = useState("");
 	const [kpis, setKpis] = useState<StakeKpis | null>(null);
 	const [selectedWard, setSelectedWard] = useState("");
+	const [recentConvertOnly, setRecentConvertOnly] = useState(false);
 	const [loadingKpis, setLoadingKpis] = useState(false);
 	const [kpiError, setKpiError] = useState("");
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -135,6 +144,7 @@ function App() {
 		if (!user) {
 			setKpis(null);
 			setSelectedWard("");
+			setRecentConvertOnly(false);
 			setKpiError("");
 			setLoadingKpis(false);
 			return;
@@ -336,6 +346,50 @@ function App() {
 						</article>
 					</section>
 				) : null}
+
+				{!kpiError && kpis ? (() => {
+					const visiblePeople = recentConvertOnly
+						? kpis.people.filter((person) => person.convert)
+						: kpis.people;
+					return (
+						<section
+							aria-label="People"
+							className={`people-section${loadingKpis ? " is-loading" : ""}`}
+						>
+							<div className="people-header">
+								<div className="people-title-group">
+									<h2>People</h2>
+									<span className="people-count">{visiblePeople.length}</span>
+								</div>
+								<div className="people-filters">
+									<button
+										type="button"
+										className={`filter-pill${recentConvertOnly ? " is-active" : ""}`}
+										aria-pressed={recentConvertOnly}
+										onClick={() => setRecentConvertOnly((active) => !active)}
+									>
+										Recent Convert
+									</button>
+								</div>
+							</div>
+							{visiblePeople.length === 0 ? (
+								<p className="people-empty">
+									{recentConvertOnly
+										? "No recent converts in this view."
+										: "No people in this view."}
+								</p>
+							) : (
+								<ul className="people-list">
+									{visiblePeople.map((person) => (
+										<li key={person.id} className="people-item">
+											{person.name}
+										</li>
+									))}
+								</ul>
+							)}
+						</section>
+					);
+				})() : null}
 			</main>
 		);
 	}

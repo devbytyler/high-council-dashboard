@@ -119,7 +119,12 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	const cookie = await login();
 	const stakeResponse = await request("/api/dashboard/kpis", { cookie });
 	assert.equal(stakeResponse.status, 200);
-	assert.deepEqual(await stakeResponse.json(), {
+	const stakeBody = await stakeResponse.json();
+	assert.equal(stakeBody.people.length, 53);
+	assert.equal(stakeBody.people.filter((p) => p.convert).length, 14);
+	assert.equal(stakeBody.people[0].name, "Carter, Melody");
+	assert.equal(stakeBody.people[0].convert, false);
+	assert.deepEqual({ ...stakeBody, people: undefined }, {
 		scope: "Stake",
 		selectedWard: null,
 		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
@@ -138,11 +143,15 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 			planned: 1,
 			notYetEligible: 45,
 		},
+		people: undefined,
 	});
 
 	const wardResponse = await request("/api/dashboard/kpis?ward=2nd", { cookie });
 	assert.equal(wardResponse.status, 200);
-	assert.deepEqual(await wardResponse.json(), {
+	const wardBody = await wardResponse.json();
+	assert.equal(wardBody.people.length, 10);
+	assert.equal(wardBody.people[0].name, "Dimas, Samantha");
+	assert.deepEqual({ ...wardBody, people: undefined }, {
 		scope: "2nd Ward",
 		selectedWard: "2nd",
 		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
@@ -161,6 +170,7 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 			planned: 0,
 			notYetEligible: 7,
 		},
+		people: undefined,
 	});
 
 	const unknownWard = await request("/api/dashboard/kpis?ward=99th", { cookie });

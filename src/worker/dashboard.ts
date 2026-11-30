@@ -13,6 +13,12 @@ export type PersonRecord = {
 	notes: string;
 };
 
+export type PersonSummary = {
+	id: string;
+	name: string;
+	convert: boolean;
+};
+
 export type StakeKpis = {
 	scope: string;
 	selectedWard: string | null;
@@ -32,6 +38,7 @@ export type StakeKpis = {
 		planned: number;
 		notYetEligible: number;
 	};
+	people: PersonSummary[];
 };
 
 function parseCsvRows(csvText: string): string[][] {
@@ -172,5 +179,10 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 			planned: templePlanned,
 			notYetEligible: templeNotYetEligible,
 		},
+		people: filtered.map((person, index) => ({
+			id: `${person.ward}-${index}`,
+			name: person.name,
+			convert: person.convert,
+		})),
 	};
 }

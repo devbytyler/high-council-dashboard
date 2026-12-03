@@ -18,6 +18,10 @@ export type PersonSummary = {
 	name: string;
 	ward: string;
 	convert: boolean;
+	baptismDate: string;
+	pdeComplete: boolean;
+	pdeDeferred: boolean;
+	templeComplete: boolean;
 };
 
 export type StakeKpis = {
@@ -185,6 +189,10 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 			name: person.name,
 			ward: person.ward,
 			convert: person.convert,
+			baptismDate: person.baptismDate,
+			pdeComplete: person.pde.toLowerCase() === "yes",
+			pdeDeferred: person.pde.toLowerCase() === "defer",
+			templeComplete: person.temple.toLowerCase() === "yes",
 		})),
 	};
 }

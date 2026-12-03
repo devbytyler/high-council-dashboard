@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronDown, CircleUserRound, Download, LogOut } from "lucide-react";
+import { Ban, Check, ChevronDown, CircleUserRound, Download, LogOut, PersonSwimming } from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
@@ -9,6 +9,10 @@ type PersonSummary = {
 	name: string;
 	ward: string;
 	convert: boolean;
+	baptismDate: string;
+	pdeComplete: boolean;
+	pdeDeferred: boolean;
+	templeComplete: boolean;
 };
 
 type StakeKpis = {
@@ -85,6 +89,72 @@ function formatUsername(email: string) {
 	return email.split("@")[0] || email;
 }
 
+function parseCalendarDate(value: string): Date | null {
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+
+	const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(trimmed);
+	if (slashMatch) {
+		const month = Number(slashMatch[1]);
+		const day = Number(slashMatch[2]);
+		const rawYear = Number(slashMatch[3]);
+		const year = slashMatch[3].length === 2 ? 2000 + rawYear : rawYear;
+		const parsed = new Date(year, month - 1, day);
+		if (
+			parsed.getFullYear() === year &&
+			parsed.getMonth() === month - 1 &&
+			parsed.getDate() === day
+		) {
+			return parsed;
+		}
+		return null;
+	}
+
+	const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+	if (isoMatch) {
+		const year = Number(isoMatch[1]);
+		const month = Number(isoMatch[2]);
+		const day = Number(isoMatch[3]);
+		const parsed = new Date(year, month - 1, day);
+		if (
+			parsed.getFullYear() === year &&
+			parsed.getMonth() === month - 1 &&
+			parsed.getDate() === day
+		) {
+			return parsed;
+		}
+	}
+
+	return null;
+}
+
+export function formatConvertTooltip(baptismDate: string, now: Date = new Date()): string {
+	const parsed = parseCalendarDate(baptismDate);
+	if (!parsed) return "Recent convert";
+
+	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+	const diffDays = Math.round((today.getTime() - parsed.getTime()) / 86_400_000);
+	if (diffDays < 0) return "Recent convert";
+	if (diffDays === 0) return "Recent convert, today";
+	if (diffDays === 1) return "Recent convert, 1 day ago";
+	if (diffDays < 14) return `Recent convert, ${diffDays} days ago`;
+
+	const months =
+		(today.getFullYear() - parsed.getFullYear()) * 12 +
+		(today.getMonth() - parsed.getMonth()) -
+		(today.getDate() < parsed.getDate() ? 1 : 0);
+
+	if (months < 1) {
+		const weeks = Math.floor(diffDays / 7);
+		return `Recent convert, ${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
+	}
+	if (months < 12) {
+		return `Recent convert, ${months} ${months === 1 ? "month" : "months"} ago`;
+	}
+	const years = Math.floor(months / 12);
+	return `Recent convert, ${years} ${years === 1 ? "year" : "years"} ago`;
+}
+
 function App() {
 	const [user, setUser] = useState<User | null>(null);
 	const [email, setEmail] = useState("");
@@ -95,6 +165,7 @@ function App() {
 	const [kpis, setKpis] = useState<StakeKpis | null>(null);
 	const [selectedWard, setSelectedWard] = useState("");
 	const [recentConvertOnly, setRecentConvertOnly] = useState(false);
+	const [openConvertTooltipId, setOpenConvertTooltipId] = useState<string | null>(null);
 	const [loadingKpis, setLoadingKpis] = useState(false);
 	const [kpiError, setKpiError] = useState("");
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -117,6 +188,25 @@ function App() {
 			document.removeEventListener("keydown", handleKeyDown);
 		};
 	}, [userMenuOpen]);
+
+	useEffect(() => {
+		if (!openConvertTooltipId) return;
+		function handlePointerDown(event: MouseEvent) {
+			const target = event.target as HTMLElement | null;
+			if (!target?.closest(".convert-indicator-wrap")) {
+				setOpenConvertTooltipId(null);
+			}
+		}
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setOpenConvertTooltipId(null);
+		}
+		document.addEventListener("mousedown", handlePointerDown);
+		document.addEventListener("keydown", handleKeyDown);
+		return () => {
+			document.removeEventListener("mousedown", handlePointerDown);
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [openConvertTooltipId]);
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -381,12 +471,72 @@ function App() {
 								</p>
 							) : (
 								<ul className="people-list">
-									{visiblePeople.map((person) => (
-										<li key={person.id} className="people-item">
-											<span className="people-ward">{person.ward} Ward</span>
-											<span className="people-name">{person.name}</span>
-										</li>
-									))}
+									{visiblePeople.map((person) => {
+										const tooltipOpen = openConvertTooltipId === person.id;
+										const convertLabel = person.convert
+											? formatConvertTooltip(person.baptismDate)
+											: "";
+										return (
+											<li key={person.id} className="people-item">
+												<span className="people-ward">{person.ward} Ward</span>
+												<div className="people-name-group">
+													<span className="people-name">{person.name}</span>
+													{person.convert && (
+														<span
+															className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
+														>
+															<button
+																type="button"
+																className="convert-indicator"
+																aria-label={convertLabel}
+																aria-expanded={tooltipOpen}
+																onClick={() =>
+																	setOpenConvertTooltipId((current) =>
+																		current === person.id ? null : person.id,
+																	)
+																}
+															>
+																<PersonSwimming size={16} aria-hidden="true" />
+															</button>
+															<span role="tooltip" className="convert-tooltip">
+																{convertLabel}
+															</span>
+														</span>
+													)}
+												</div>
+												<div className="people-status">
+													<span
+														className={`status-pill status-pill--pde${
+															person.pdeComplete
+																? " is-complete"
+																: person.pdeDeferred
+																	? " is-deferred"
+																	: ""
+														}`}
+														aria-label={
+															person.pdeComplete
+																? "PDE complete"
+																: person.pdeDeferred
+																	? "PDE deferred"
+																	: "PDE incomplete"
+														}
+														title={person.pdeDeferred ? "PDE deferred" : undefined}
+													>
+														{person.pdeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+														{person.pdeDeferred && <Ban size={12} strokeWidth={2.5} aria-hidden="true" />}
+														<span>PDE</span>
+													</span>
+													<span
+														className={`status-pill status-pill--temple${person.templeComplete ? " is-complete" : ""}`}
+														aria-label={person.templeComplete ? "Temple complete" : "Temple incomplete"}
+													>
+														{person.templeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+														<span>Temple</span>
+													</span>
+												</div>
+											</li>
+										);
+									})}
 								</ul>
 							)}
 						</section>

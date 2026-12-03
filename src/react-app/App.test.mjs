@@ -15,6 +15,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let server;
 let App;
+let formatConvertTooltip;
 let root;
 let createRoot;
 let requests;
@@ -42,8 +43,8 @@ const sampleKpis = {
 		notYetEligible: 45,
 	},
 	people: [
-		{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false },
-		{ id: "2nd-1", name: "Dimas, Samantha", ward: "2nd", convert: true },
+		{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdeDeferred: true, templeComplete: false },
+		{ id: "2nd-1", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdeDeferred: false, templeComplete: true },
 	],
 };
 
@@ -55,7 +56,7 @@ const wardKpisByWard = {
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
-		people: [{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false }],
+		people: [{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdeDeferred: true, templeComplete: false }],
 	},
 	"2nd": {
 		scope: "2nd Ward",
@@ -64,7 +65,7 @@ const wardKpisByWard = {
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
-		people: [{ id: "2nd-0", name: "Dimas, Samantha", ward: "2nd", convert: true }],
+		people: [{ id: "2nd-0", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdeDeferred: false, templeComplete: true }],
 	},
 };
 
@@ -75,7 +76,7 @@ before(async () => {
 		plugins: [react()],
 		server: { middlewareMode: true, watch: null },
 	});
-	({ default: App } = await server.ssrLoadModule("/src/react-app/App.tsx"));
+	({ default: App, formatConvertTooltip } = await server.ssrLoadModule("/src/react-app/App.tsx"));
 });
 
 beforeEach(() => {
@@ -221,6 +222,32 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 		[...document.querySelectorAll(".people-ward")].map((item) => item.textContent),
 		["1st Ward", "2nd Ward"],
 	);
+	const convertIndicators = document.querySelectorAll(".convert-indicator");
+	assert.equal(convertIndicators.length, 1);
+	const expectedConvertLabel = formatConvertTooltip("7/27/26");
+	assert.equal(convertIndicators[0].getAttribute("aria-label"), expectedConvertLabel);
+	assert.equal(convertIndicators[0].getAttribute("aria-expanded"), "false");
+	assert.equal(document.querySelector(".convert-tooltip").textContent, expectedConvertLabel);
+	await act(async () => convertIndicators[0].click());
+	assert.equal(convertIndicators[0].getAttribute("aria-expanded"), "true");
+	assert.ok(document.querySelector(".convert-indicator-wrap.is-open"));
+	await act(async () => {
+		document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	});
+	assert.equal(convertIndicators[0].getAttribute("aria-expanded"), "false");
+	const statusPills = [...document.querySelectorAll(".status-pill")].map((pill) => ({
+		text: pill.textContent,
+		label: pill.getAttribute("aria-label"),
+		complete: pill.classList.contains("is-complete"),
+		deferred: pill.classList.contains("is-deferred"),
+		hasIcon: pill.querySelector("svg") !== null,
+	}));
+	assert.deepEqual(statusPills, [
+		{ text: "PDE", label: "PDE deferred", complete: false, deferred: true, hasIcon: true },
+		{ text: "Temple", label: "Temple incomplete", complete: false, deferred: false, hasIcon: false },
+		{ text: "PDE", label: "PDE complete", complete: true, deferred: false, hasIcon: true },
+		{ text: "Temple", label: "Temple complete", complete: true, deferred: false, hasIcon: true },
+	]);
 
 	const recentConvertBtn = document.querySelector(".filter-pill");
 	assert.equal(recentConvertBtn.textContent, "Recent Convert");
@@ -267,4 +294,18 @@ test("KPI fetch failure displays an error alert", async () => {
 	await submit();
 	assert.equal(document.querySelector("[role='alert']").textContent, "Unable to load metrics.");
 	assert.equal(document.querySelectorAll(".kpi-card").length, 0);
+});
+
+test("formatConvertTooltip formats baptism dates as time-ago and falls back cleanly", () => {
+	const now = new Date(2026, 11, 2); // Dec 2, 2026
+	assert.equal(formatConvertTooltip("", now), "Recent convert");
+	assert.equal(formatConvertTooltip("invalid", now), "Recent convert");
+	assert.equal(formatConvertTooltip("12/2/26", now), "Recent convert, today");
+	assert.equal(formatConvertTooltip("12/1/26", now), "Recent convert, 1 day ago");
+	assert.equal(formatConvertTooltip("11/25/26", now), "Recent convert, 7 days ago");
+	assert.equal(formatConvertTooltip("11/17/26", now), "Recent convert, 2 weeks ago");
+	assert.equal(formatConvertTooltip("10/24/26", now), "Recent convert, 1 month ago");
+	assert.equal(formatConvertTooltip("5/31/26", now), "Recent convert, 6 months ago");
+	assert.equal(formatConvertTooltip("10/10/2025", now), "Recent convert, 1 year ago");
+	assert.equal(formatConvertTooltip("12/10/26", now), "Recent convert");
 });

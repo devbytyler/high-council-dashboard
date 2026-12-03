@@ -339,15 +339,114 @@
 }
 
 .people-ward {
-	min-width: 4.5rem;
-	padding: 0.15rem 0.55rem;
-	border-radius: 999px;
-	background: #f0f4f8;
+	min-width: 3.75rem;
 	font-size: 0.8rem;
-	font-weight: 500;
-	color: #4a6282;
-	text-align: center;
+	font-weight: 600;
+	color: #5b6d85;
 	white-space: nowrap;
+}
+
+.people-name-group {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	flex: 1;
+	min-width: 0;
+}
+
+.people-name {
+	min-width: 0;
+}
+
+.convert-indicator-wrap {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.convert-indicator {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.2rem;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: #2b7bb9;
+	cursor: pointer;
+	line-height: 1;
+}
+
+.convert-indicator:hover,
+.convert-indicator-wrap.is-open .convert-indicator {
+	background: #e8f3fb;
+	color: #1d5f94;
+}
+
+.convert-tooltip {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 6px);
+	transform: translate(-50%, 4px);
+	padding: 0.25rem 0.55rem;
+	border-radius: 6px;
+	background: #162a45;
+	color: #fff;
+	font-size: 0.72rem;
+	font-weight: 500;
+	line-height: 1.2;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.12s ease, transform 0.12s ease;
+	z-index: 15;
+	box-shadow: 0 4px 10px rgba(20, 36, 62, 0.18);
+}
+
+.convert-indicator-wrap:hover .convert-tooltip,
+.convert-indicator-wrap:focus-within .convert-tooltip,
+.convert-indicator-wrap.is-open .convert-tooltip {
+	opacity: 1;
+	visibility: visible;
+	transform: translate(-50%, 0);
+}
+
+.people-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-shrink: 0;
+}
+
+.status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.18rem 0.6rem;
+	border-radius: 999px;
+	background: #eef1f5;
+	color: #8c99ab;
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.status-pill--pde.is-complete {
+	background: #243d64;
+	color: #fff;
+}
+
+.status-pill--pde.is-deferred {
+	background: #fbeae8;
+	color: #9c3b30;
+}
+
+.status-pill--temple.is-complete {
+	background: #2a7a6a;
+	color: #fff;
 }
 
 .people-item:last-child {
@@ -366,8 +465,40 @@
 }
 
 @media (max-width: 720px) {
+	#root {
+		padding: 1rem;
+	}
+
 	.kpi-grid {
 		grid-template-columns: 1fr;
+	}
+
+	.people-header {
+		padding: 0.75rem 1rem;
+	}
+
+	.people-item {
+		gap: 0.55rem;
+		padding: 0.65rem 1rem;
+		font-size: 0.9rem;
+	}
+
+	.people-ward {
+		min-width: 3.35rem;
+		font-size: 0.75rem;
+	}
+
+	.people-status {
+		gap: 0.3rem;
+	}
+
+	.status-pill {
+		padding: 0.14rem 0.5rem;
+		font-size: 0.7rem;
+	}
+
+	.people-empty {
+		padding: 1rem;
 	}
 }
 

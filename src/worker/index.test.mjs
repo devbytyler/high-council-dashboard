@@ -122,9 +122,17 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	const stakeBody = await stakeResponse.json();
 	assert.equal(stakeBody.people.length, 53);
 	assert.equal(stakeBody.people.filter((p) => p.convert).length, 14);
+	assert.equal(stakeBody.people.filter((p) => p.pdeComplete).length, 17);
+	assert.equal(stakeBody.people.filter((p) => p.pdeDeferred).length, 3);
+	assert.equal(stakeBody.people.filter((p) => p.templeComplete).length, 3);
 	assert.equal(stakeBody.people[0].name, "Carter, Melody");
 	assert.equal(stakeBody.people[0].ward, "1st");
 	assert.equal(stakeBody.people[0].convert, false);
+	assert.equal(stakeBody.people[0].baptismDate, "");
+	assert.equal(stakeBody.people[5].name, "Dimas, Samantha");
+	assert.equal(stakeBody.people[5].baptismDate, "7/27/26");
+	assert.equal(typeof stakeBody.people[0].pdeComplete, "boolean");
+	assert.equal(typeof stakeBody.people[0].templeComplete, "boolean");
 	assert.deepEqual({ ...stakeBody, people: undefined }, {
 		scope: "Stake",
 		selectedWard: null,

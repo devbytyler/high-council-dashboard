@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Ban, Check, ChevronDown, CircleUserRound, Download, LogOut, PersonSwimming } from "lucide-react";
+import { Ban, Calendar, Check, ChevronDown, CircleUserRound, Download, Hourglass, LogOut, PersonSwimming } from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
@@ -11,8 +11,10 @@ type PersonSummary = {
 	convert: boolean;
 	baptismDate: string;
 	pdeComplete: boolean;
+	pdePlanned: boolean;
 	pdeDeferred: boolean;
 	templeComplete: boolean;
+	templeEligible: boolean;
 };
 
 type StakeKpis = {
@@ -165,6 +167,7 @@ function App() {
 	const [kpis, setKpis] = useState<StakeKpis | null>(null);
 	const [selectedWard, setSelectedWard] = useState("");
 	const [recentConvertOnly, setRecentConvertOnly] = useState(false);
+	const [templeEligibleOnly, setTempleEligibleOnly] = useState(false);
 	const [openConvertTooltipId, setOpenConvertTooltipId] = useState<string | null>(null);
 	const [loadingKpis, setLoadingKpis] = useState(false);
 	const [kpiError, setKpiError] = useState("");
@@ -236,6 +239,7 @@ function App() {
 			setKpis(null);
 			setSelectedWard("");
 			setRecentConvertOnly(false);
+			setTempleEligibleOnly(false);
 			setKpiError("");
 			setLoadingKpis(false);
 			return;
@@ -439,9 +443,19 @@ function App() {
 				) : null}
 
 				{!kpiError && kpis ? (() => {
-					const visiblePeople = recentConvertOnly
-						? kpis.people.filter((person) => person.convert)
-						: kpis.people;
+					const visiblePeople = kpis.people.filter(
+						(person) =>
+							(!recentConvertOnly || person.convert) &&
+							(!templeEligibleOnly || person.templeEligible),
+					);
+					const emptyMessage =
+						recentConvertOnly && templeEligibleOnly
+							? "No temple-eligible recent converts in this view."
+							: recentConvertOnly
+								? "No recent converts in this view."
+								: templeEligibleOnly
+									? "No temple-eligible people in this view."
+									: "No people in this view.";
 					return (
 						<section
 							aria-label="People"
@@ -461,14 +475,18 @@ function App() {
 									>
 										Recent Convert
 									</button>
+									<button
+										type="button"
+										className={`filter-pill${templeEligibleOnly ? " is-active" : ""}`}
+										aria-pressed={templeEligibleOnly}
+										onClick={() => setTempleEligibleOnly((active) => !active)}
+									>
+										Temple Eligible
+									</button>
 								</div>
 							</div>
 							{visiblePeople.length === 0 ? (
-								<p className="people-empty">
-									{recentConvertOnly
-										? "No recent converts in this view."
-										: "No people in this view."}
-								</p>
+								<p className="people-empty">{emptyMessage}</p>
 							) : (
 								<ul className="people-list">
 									{visiblePeople.map((person) => {
@@ -509,28 +527,55 @@ function App() {
 														className={`status-pill status-pill--pde${
 															person.pdeComplete
 																? " is-complete"
-																: person.pdeDeferred
-																	? " is-deferred"
-																	: ""
+																: person.pdePlanned
+																	? " is-planned"
+																	: person.pdeDeferred
+																		? " is-deferred"
+																		: ""
 														}`}
 														aria-label={
 															person.pdeComplete
 																? "PDE complete"
+																: person.pdePlanned
+																	? "PDE planned"
+																	: person.pdeDeferred
+																		? "PDE deferred"
+																		: "PDE incomplete"
+														}
+														title={
+															person.pdePlanned
+																? "PDE planned"
 																: person.pdeDeferred
 																	? "PDE deferred"
-																	: "PDE incomplete"
+																	: undefined
 														}
-														title={person.pdeDeferred ? "PDE deferred" : undefined}
 													>
 														{person.pdeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+														{person.pdePlanned && <Calendar size={11} strokeWidth={2.4} aria-hidden="true" />}
 														{person.pdeDeferred && <Ban size={12} strokeWidth={2.5} aria-hidden="true" />}
 														<span>PDE</span>
 													</span>
 													<span
-														className={`status-pill status-pill--temple${person.templeComplete ? " is-complete" : ""}`}
-														aria-label={person.templeComplete ? "Temple complete" : "Temple incomplete"}
+														className={`status-pill status-pill--temple${
+															person.templeComplete
+																? " is-complete"
+																: !person.templeEligible
+																	? " is-waiting"
+																	: ""
+														}`}
+														aria-label={
+															person.templeComplete
+																? "Temple complete"
+																: !person.templeEligible
+																	? "Temple not yet eligible"
+																	: "Temple incomplete"
+														}
+														title={!person.templeComplete && !person.templeEligible ? "Not yet eligible" : undefined}
 													>
 														{person.templeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+														{!person.templeComplete && !person.templeEligible && (
+															<Hourglass size={11} strokeWidth={2.25} aria-hidden="true" />
+														)}
 														<span>Temple</span>
 													</span>
 												</div>

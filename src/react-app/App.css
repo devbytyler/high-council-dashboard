@@ -439,6 +439,11 @@
 	color: #fff;
 }
 
+.status-pill--pde.is-planned {
+	background: #fef5d8;
+	color: #8f6000;
+}
+
 .status-pill--pde.is-deferred {
 	background: #fbeae8;
 	color: #9c3b30;
@@ -447,6 +452,11 @@
 .status-pill--temple.is-complete {
 	background: #2a7a6a;
 	color: #fff;
+}
+
+.status-pill--temple.is-waiting {
+	background: #f3f5f8;
+	color: #8c99ab;
 }
 
 .people-item:last-child {

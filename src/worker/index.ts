@@ -6,7 +6,45 @@ import { templeFocusCsv } from "./templeFocusCsv.ts";
 type Bindings = {
 	ALLOWED_EMAILS?: string;
 	SESSION_SECRET?: string;
+	GOOGLE_SHEET_CSV_URL?: string;
 };
+
+const SHEET_CACHE_TTL_MS = 60_000;
+let sheetCache: { url: string; csv: string; fetchedAt: number } | null = null;
+
+export function clearSheetCache() {
+	sheetCache = null;
+}
+
+async function loadTempleFocusCsv(csvUrl?: string, bypassCache = false): Promise<string> {
+	const trimmedUrl = csvUrl?.trim();
+	if (!trimmedUrl) {
+		return templeFocusCsv;
+	}
+
+	const now = Date.now();
+	if (
+		!bypassCache &&
+		sheetCache &&
+		sheetCache.url === trimmedUrl &&
+		now - sheetCache.fetchedAt < SHEET_CACHE_TTL_MS
+	) {
+		return sheetCache.csv;
+	}
+
+	const response = await fetch(trimmedUrl, { redirect: "follow" });
+	if (!response.ok) {
+		throw new Error(`Sheet request failed with status ${response.status}`);
+	}
+	const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+	const csv = await response.text();
+	if (contentType.includes("text/html") || /^\s*<(?:!doctype|html)/i.test(csv)) {
+		throw new Error("Sheet response was HTML instead of CSV (check sharing permissions).");
+	}
+
+	sheetCache = { url: trimmedUrl, csv, fetchedAt: now };
+	return csv;
+}
 
 const app = new Hono<{
 	Bindings: Bindings;
@@ -101,8 +139,15 @@ app.use("/api/*", async (c, next) => {
 });
 
 app.get("/api/session", (c) => c.json({ email: c.get("email") }));
-app.get("/api/dashboard/kpis", (c) => {
-	const records = parseTempleFocusCsv(templeFocusCsv);
+app.get("/api/dashboard/kpis", async (c) => {
+	let csvText: string;
+	try {
+		const bypassCache = c.req.query("refresh") === "1";
+		csvText = await loadTempleFocusCsv(c.env.GOOGLE_SHEET_CSV_URL, bypassCache);
+	} catch {
+		return c.json({ error: "Unable to load data from Google Sheets." }, 502);
+	}
+	const records = parseTempleFocusCsv(csvText);
 	const ward = c.req.query("ward")?.trim();
 	if (ward && !listWards(records).includes(ward)) {
 		return c.json({ error: "Unknown ward." }, 400);

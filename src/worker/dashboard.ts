@@ -20,8 +20,10 @@ export type PersonSummary = {
 	convert: boolean;
 	baptismDate: string;
 	pdeComplete: boolean;
+	pdePlanned: boolean;
 	pdeDeferred: boolean;
 	templeComplete: boolean;
+	templeEligible: boolean;
 };
 
 export type StakeKpis = {
@@ -184,15 +186,21 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 			planned: templePlanned,
 			notYetEligible: templeNotYetEligible,
 		},
-		people: filtered.map((person, index) => ({
-			id: `${person.ward}-${index}`,
-			name: person.name,
-			ward: person.ward,
-			convert: person.convert,
-			baptismDate: person.baptismDate,
-			pdeComplete: person.pde.toLowerCase() === "yes",
-			pdeDeferred: person.pde.toLowerCase() === "defer",
-			templeComplete: person.temple.toLowerCase() === "yes",
-		})),
+		people: filtered.map((person, index) => {
+			const pdeStatus = person.pde.toLowerCase();
+			const templeStatus = person.temple.toLowerCase();
+			return {
+				id: `${person.ward}-${index}`,
+				name: person.name,
+				ward: person.ward,
+				convert: person.convert,
+				baptismDate: person.baptismDate,
+				pdeComplete: pdeStatus === "yes",
+				pdePlanned: pdeStatus === "planned",
+				pdeDeferred: pdeStatus === "defer",
+				templeComplete: templeStatus === "yes",
+				templeEligible: Boolean(templeStatus && templeStatus !== "not yet eligible"),
+			};
+		}),
 	};
 }

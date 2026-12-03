@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hono } from "hono";
 import { setSignedCookie } from "hono/cookie";
-import app from "./index.ts";
+import app, { clearSheetCache } from "./index.ts";
 import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 
 const env = {
@@ -123,8 +123,11 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	assert.equal(stakeBody.people.length, 53);
 	assert.equal(stakeBody.people.filter((p) => p.convert).length, 14);
 	assert.equal(stakeBody.people.filter((p) => p.pdeComplete).length, 17);
+	assert.equal(stakeBody.people.filter((p) => p.pdePlanned).length, 4);
 	assert.equal(stakeBody.people.filter((p) => p.pdeDeferred).length, 3);
 	assert.equal(stakeBody.people.filter((p) => p.templeComplete).length, 3);
+	assert.equal(stakeBody.people.filter((p) => p.templeEligible).length, 8);
+	assert.equal(stakeBody.people.filter((p) => !p.templeEligible).length, 45);
 	assert.equal(stakeBody.people[0].name, "Carter, Melody");
 	assert.equal(stakeBody.people[0].ward, "1st");
 	assert.equal(stakeBody.people[0].convert, false);
@@ -211,4 +214,77 @@ test("CSV parser handles quoted fields, CRLF lines, footer rows, and empty input
 	assert.equal(emptyKpis.totalPeople, 0);
 	assert.equal(emptyKpis.pde.percent, 0);
 	assert.equal(emptyKpis.temple.percent, 0);
+});
+
+test("dashboard KPIs fetch and cache live CSV when GOOGLE_SHEET_CSV_URL is set", async () => {
+	clearSheetCache();
+	const originalFetch = globalThis.fetch;
+	let fetchCount = 0;
+	const sampleCsv = [
+		"Ward,Name,Age,M|F,Convert,Baptism,Priesthood,PDE,PDE Date,Temple,Temple Date,Notes",
+		'1st,"Live, Person",16,F,TRUE,6/1/26,N/A,Yes,6/15/26,Yes,7/1/26,',
+	].join("\n");
+
+	globalThis.fetch = async (url) => {
+		fetchCount++;
+		assert.equal(url, "https://docs.google.com/spreadsheets/d/test/export?format=csv&gid=0");
+		return new Response(sampleCsv, {
+			status: 200,
+			headers: { "Content-Type": "text/csv; charset=utf-8" },
+		});
+	};
+
+	try {
+		const cookie = await login();
+		const sheetEnv = {
+			...env,
+			GOOGLE_SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/test/export?format=csv&gid=0",
+		};
+
+		const first = await request("/api/dashboard/kpis", { cookie }, sheetEnv);
+		assert.equal(first.status, 200);
+		const firstBody = await first.json();
+		assert.equal(firstBody.totalPeople, 1);
+		assert.equal(firstBody.people[0].name, "Live, Person");
+		assert.equal(fetchCount, 1);
+
+		const cached = await request("/api/dashboard/kpis?ward=1st", { cookie }, sheetEnv);
+		assert.equal(cached.status, 200);
+		assert.equal(fetchCount, 1);
+
+		const refreshed = await request("/api/dashboard/kpis?refresh=1", { cookie }, sheetEnv);
+		assert.equal(refreshed.status, 200);
+		assert.equal(fetchCount, 2);
+	} finally {
+		globalThis.fetch = originalFetch;
+		clearSheetCache();
+	}
+});
+
+test("dashboard KPIs return 502 if Google Sheets fails or returns HTML", async () => {
+	clearSheetCache();
+	const originalFetch = globalThis.fetch;
+	const sheetEnv = {
+		...env,
+		GOOGLE_SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/private/export?format=csv&gid=0",
+	};
+
+	try {
+		const cookie = await login();
+
+		globalThis.fetch = async () =>
+			new Response("<!DOCTYPE html><html>Sign in</html>", {
+				status: 200,
+				headers: { "Content-Type": "text/html; charset=utf-8" },
+			});
+		const htmlRes = await request("/api/dashboard/kpis", { cookie }, sheetEnv);
+		assert.equal(htmlRes.status, 502);
+
+		globalThis.fetch = async () => new Response("Not Found", { status: 404 });
+		const errRes = await request("/api/dashboard/kpis", { cookie }, sheetEnv);
+		assert.equal(errRes.status, 502);
+	} finally {
+		globalThis.fetch = originalFetch;
+		clearSheetCache();
+	}
 });

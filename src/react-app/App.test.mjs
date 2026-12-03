@@ -43,8 +43,9 @@ const sampleKpis = {
 		notYetEligible: 45,
 	},
 	people: [
-		{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdeDeferred: true, templeComplete: false },
-		{ id: "2nd-1", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdeDeferred: false, templeComplete: true },
+		{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: false, pdeDeferred: true, templeComplete: false, templeEligible: false },
+		{ id: "2nd-1", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdePlanned: false, pdeDeferred: false, templeComplete: true, templeEligible: true },
+		{ id: "2nd-2", name: "Planned, Person", ward: "2nd", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: true, pdeDeferred: false, templeComplete: false, templeEligible: true },
 	],
 };
 
@@ -56,7 +57,7 @@ const wardKpisByWard = {
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
-		people: [{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdeDeferred: true, templeComplete: false }],
+		people: [{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: false, pdeDeferred: true, templeComplete: false, templeEligible: false }],
 	},
 	"2nd": {
 		scope: "2nd Ward",
@@ -65,7 +66,7 @@ const wardKpisByWard = {
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
-		people: [{ id: "2nd-0", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdeDeferred: false, templeComplete: true }],
+		people: [{ id: "2nd-0", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdePlanned: false, pdeDeferred: false, templeComplete: true, templeEligible: true }],
 	},
 };
 
@@ -216,11 +217,11 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	assert.match(cards[2], /3 of 8 eligible/);
 	assert.deepEqual(
 		[...document.querySelectorAll(".people-name")].map((item) => item.textContent),
-		["Carter, Melody", "Dimas, Samantha"],
+		["Carter, Melody", "Dimas, Samantha", "Planned, Person"],
 	);
 	assert.deepEqual(
 		[...document.querySelectorAll(".people-ward")].map((item) => item.textContent),
-		["1st Ward", "2nd Ward"],
+		["1st Ward", "2nd Ward", "2nd Ward"],
 	);
 	const convertIndicators = document.querySelectorAll(".convert-indicator");
 	assert.equal(convertIndicators.length, 1);
@@ -239,19 +240,28 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 		text: pill.textContent,
 		label: pill.getAttribute("aria-label"),
 		complete: pill.classList.contains("is-complete"),
+		planned: pill.classList.contains("is-planned"),
 		deferred: pill.classList.contains("is-deferred"),
+		waiting: pill.classList.contains("is-waiting"),
 		hasIcon: pill.querySelector("svg") !== null,
 	}));
 	assert.deepEqual(statusPills, [
-		{ text: "PDE", label: "PDE deferred", complete: false, deferred: true, hasIcon: true },
-		{ text: "Temple", label: "Temple incomplete", complete: false, deferred: false, hasIcon: false },
-		{ text: "PDE", label: "PDE complete", complete: true, deferred: false, hasIcon: true },
-		{ text: "Temple", label: "Temple complete", complete: true, deferred: false, hasIcon: true },
+		{ text: "PDE", label: "PDE deferred", complete: false, planned: false, deferred: true, waiting: false, hasIcon: true },
+		{ text: "Temple", label: "Temple not yet eligible", complete: false, planned: false, deferred: false, waiting: true, hasIcon: true },
+		{ text: "PDE", label: "PDE complete", complete: true, planned: false, deferred: false, waiting: false, hasIcon: true },
+		{ text: "Temple", label: "Temple complete", complete: true, planned: false, deferred: false, waiting: false, hasIcon: true },
+		{ text: "PDE", label: "PDE planned", complete: false, planned: true, deferred: false, waiting: false, hasIcon: true },
+		{ text: "Temple", label: "Temple incomplete", complete: false, planned: false, deferred: false, waiting: false, hasIcon: false },
 	]);
 
-	const recentConvertBtn = document.querySelector(".filter-pill");
-	assert.equal(recentConvertBtn.textContent, "Recent Convert");
+	const filterButtons = [...document.querySelectorAll(".filter-pill")];
+	assert.deepEqual(
+		filterButtons.map((btn) => btn.textContent),
+		["Recent Convert", "Temple Eligible"],
+	);
+	const [recentConvertBtn, templeEligibleBtn] = filterButtons;
 	assert.equal(recentConvertBtn.getAttribute("aria-pressed"), "false");
+	assert.equal(templeEligibleBtn.getAttribute("aria-pressed"), "false");
 	await act(async () => recentConvertBtn.click());
 	assert.equal(recentConvertBtn.getAttribute("aria-pressed"), "true");
 	assert.deepEqual(
@@ -260,7 +270,25 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	);
 	assert.equal(document.querySelector(".people-count").textContent, "1");
 	await act(async () => recentConvertBtn.click());
-	assert.equal(document.querySelectorAll(".people-item").length, 2);
+	assert.equal(document.querySelectorAll(".people-item").length, 3);
+
+	await act(async () => templeEligibleBtn.click());
+	assert.equal(templeEligibleBtn.getAttribute("aria-pressed"), "true");
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-name")].map((item) => item.textContent),
+		["Dimas, Samantha", "Planned, Person"],
+	);
+	assert.equal(document.querySelector(".people-count").textContent, "2");
+	await act(async () => recentConvertBtn.click());
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-name")].map((item) => item.textContent),
+		["Dimas, Samantha"],
+	);
+	await act(async () => {
+		recentConvertBtn.click();
+		templeEligibleBtn.click();
+	});
+	assert.equal(document.querySelectorAll(".people-item").length, 3);
 
 	const select = document.querySelector("#ward-filter");
 	const options = [...select.querySelectorAll("option")].map((o) => o.textContent);

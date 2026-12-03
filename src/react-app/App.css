@@ -346,15 +346,8 @@
 	white-space: nowrap;
 }
 
-.people-name-group {
-	display: flex;
-	align-items: center;
-	gap: 0.3rem;
-	flex: 1;
-	min-width: 0;
-}
-
 .people-name {
+	flex: 1;
 	min-width: 0;
 }
 
@@ -386,9 +379,9 @@
 
 .convert-tooltip {
 	position: absolute;
-	left: 50%;
+	right: 0;
 	bottom: calc(100% + 6px);
-	transform: translate(-50%, 4px);
+	transform: translateY(4px);
 	padding: 0.25rem 0.55rem;
 	border-radius: 6px;
 	background: #162a45;
@@ -410,7 +403,7 @@
 .convert-indicator-wrap.is-open .convert-tooltip {
 	opacity: 1;
 	visibility: visible;
-	transform: translate(-50%, 0);
+	transform: translateY(0);
 }
 
 .people-status {

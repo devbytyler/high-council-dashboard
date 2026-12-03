@@ -497,8 +497,8 @@ function App() {
 										return (
 											<li key={person.id} className="people-item">
 												<span className="people-ward">{person.ward} Ward</span>
-												<div className="people-name-group">
-													<span className="people-name">{person.name}</span>
+												<span className="people-name">{person.name}</span>
+												<div className="people-status">
 													{person.convert && (
 														<span
 															className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
@@ -521,8 +521,6 @@ function App() {
 															</span>
 														</span>
 													)}
-												</div>
-												<div className="people-status">
 													<span
 														className={`status-pill status-pill--pde${
 															person.pdeComplete

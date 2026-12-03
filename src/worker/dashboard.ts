@@ -186,21 +186,26 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 			planned: templePlanned,
 			notYetEligible: templeNotYetEligible,
 		},
-		people: filtered.map((person, index) => {
-			const pdeStatus = person.pde.toLowerCase();
-			const templeStatus = person.temple.toLowerCase();
-			return {
-				id: `${person.ward}-${index}`,
-				name: person.name,
-				ward: person.ward,
-				convert: person.convert,
-				baptismDate: person.baptismDate,
-				pdeComplete: pdeStatus === "yes",
-				pdePlanned: pdeStatus === "planned",
-				pdeDeferred: pdeStatus === "defer",
-				templeComplete: templeStatus === "yes",
-				templeEligible: Boolean(templeStatus && templeStatus !== "not yet eligible"),
-			};
-		}),
+		people: filtered
+			.map((person, index) => {
+				const pdeStatus = person.pde.toLowerCase();
+				const templeStatus = person.temple.toLowerCase();
+				return {
+					id: `${person.ward}-${index}`,
+					name: person.name,
+					ward: person.ward,
+					convert: person.convert,
+					baptismDate: person.baptismDate,
+					pdeComplete: pdeStatus === "yes",
+					pdePlanned: pdeStatus === "planned",
+					pdeDeferred: pdeStatus === "defer",
+					templeComplete: templeStatus === "yes",
+					templeEligible: Boolean(templeStatus && templeStatus !== "not yet eligible"),
+				};
+			})
+			.sort((a, b) =>
+				a.ward.localeCompare(b.ward, undefined, { numeric: true, sensitivity: "base" }) ||
+				a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+			),
 	};
 }

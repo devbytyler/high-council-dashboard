@@ -128,14 +128,23 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	assert.equal(stakeBody.people.filter((p) => p.templeComplete).length, 3);
 	assert.equal(stakeBody.people.filter((p) => p.templeEligible).length, 8);
 	assert.equal(stakeBody.people.filter((p) => !p.templeEligible).length, 45);
-	assert.equal(stakeBody.people[0].name, "Carter, Melody");
-	assert.equal(stakeBody.people[0].ward, "1st");
-	assert.equal(stakeBody.people[0].convert, false);
-	assert.equal(stakeBody.people[0].baptismDate, "");
-	assert.equal(stakeBody.people[5].name, "Dimas, Samantha");
-	assert.equal(stakeBody.people[5].baptismDate, "7/27/26");
-	assert.equal(typeof stakeBody.people[0].pdeComplete, "boolean");
-	assert.equal(typeof stakeBody.people[0].templeComplete, "boolean");
+	const stakeOrder = stakeBody.people.map((p) => ({ ward: p.ward, name: p.name }));
+	assert.deepEqual(
+		stakeOrder,
+		[...stakeOrder].sort(
+			(a, b) =>
+				a.ward.localeCompare(b.ward, undefined, { numeric: true, sensitivity: "base" }) ||
+				a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+		),
+	);
+	const melody = stakeBody.people.find((p) => p.name === "Carter, Melody");
+	assert.equal(melody.ward, "1st");
+	assert.equal(melody.convert, false);
+	assert.equal(melody.baptismDate, "");
+	assert.equal(typeof melody.pdeComplete, "boolean");
+	assert.equal(typeof melody.templeComplete, "boolean");
+	const samantha = stakeBody.people.find((p) => p.name === "Dimas, Samantha");
+	assert.equal(samantha.baptismDate, "7/27/26");
 	assert.deepEqual({ ...stakeBody, people: undefined }, {
 		scope: "Stake",
 		selectedWard: null,
@@ -162,7 +171,12 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	assert.equal(wardResponse.status, 200);
 	const wardBody = await wardResponse.json();
 	assert.equal(wardBody.people.length, 10);
-	assert.equal(wardBody.people[0].name, "Dimas, Samantha");
+	const wardNames = wardBody.people.map((p) => p.name);
+	assert.deepEqual(
+		wardNames,
+		[...wardNames].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
+	);
+	assert.ok(wardBody.people.some((p) => p.name === "Dimas, Samantha"));
 	assert.deepEqual({ ...wardBody, people: undefined }, {
 		scope: "2nd Ward",
 		selectedWard: "2nd",

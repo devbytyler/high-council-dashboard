@@ -2,7 +2,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/templates/tree/main/vite-react-template)
 
-This template provides a minimal setup for building a React application with TypeScript and Vite, designed to run on Cloudflare Workers. It features hot module replacement, ESLint integration, and the flexibility of Workers deployments.
+This template provides a minimal setup for building a React application with TypeScript and Vite, designed to run on Cloudflare Workers. It features hot module replacement, Oxlint and Oxfmt integration, and the flexibility of Workers deployments.
 
 ![React + TypeScript + Vite + Cloudflare Workers](https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/fc7b4b62-442b-4769-641b-ad4422d74300/public)
 
@@ -19,7 +19,7 @@ This template provides a minimal setup for building a React application with Typ
 
 - 🔥 Hot Module Replacement (HMR) for rapid development
 - 📦 TypeScript support out of the box
-- 🛠️ ESLint configuration included
+- 🛠️ Oxlint and Oxfmt configuration included
 - ⚡ Zero-config deployment to Cloudflare's global network
 - 🎯 API routes with Hono's elegant routing
 - 🔄 Full-stack development setup
@@ -73,10 +73,10 @@ the server allowlist again; the stored address is not proof of access.
 
 Run admission tests with `npm test` using Node.js 22.18+ (native TypeScript support).
 
-Install dependencies:
+Install dependencies with the project's pinned pnpm version:
 
 ```bash
-npm install
+pnpm install
 ```
 
 Start the development server with:
@@ -86,6 +86,15 @@ npm run dev
 ```
 
 Your application will be available at [http://localhost:5173](http://localhost:5173).
+
+### Validation
+
+Run `pnpm validate` (or `npm run validate` with pnpm installed) to run formatting, lint, type-checking, Knip, and tests in parallel.
+
+Run `npm run lint` to lint with Oxlint and `npm run lint:fix` to apply automatic fixes.
+Run `npm run fmt` to format with Oxfmt or `npm run fmt:check` to check formatting without writing files.
+
+Installing dependencies enables a Husky pre-commit hook. It auto-fixes lint and formatting on staged files, then runs type-checking, Knip, and tests in parallel.
 
 ## Production
 

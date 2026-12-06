@@ -13,7 +13,7 @@ export type PersonRecord = {
 	notes: string;
 };
 
-export type PersonSummary = {
+type PersonSummary = {
 	id: string;
 	name: string;
 	ward: string;
@@ -203,9 +203,10 @@ export function computeStakeKpis(records: PersonRecord[], ward?: string): StakeK
 					templeEligible: Boolean(templeStatus && templeStatus !== "not yet eligible"),
 				};
 			})
-			.sort((a, b) =>
-				a.ward.localeCompare(b.ward, undefined, { numeric: true, sensitivity: "base" }) ||
-				a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+			.sort(
+				(a, b) =>
+					a.ward.localeCompare(b.ward, undefined, { numeric: true, sensitivity: "base" }) ||
+					a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
 			),
 	};
 }

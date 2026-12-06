@@ -11,21 +11,30 @@ const env = {
 };
 const origin = "https://dashboard.example";
 
-function request(path, { method = "GET", cookie, body, requestOrigin = origin } = {}, bindings = env) {
-	return app.request(`${origin}${path}`, {
-		method,
-		headers: {
-			Origin: requestOrigin,
-			...(cookie ? { Cookie: cookie } : {}),
-			...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+function request(
+	path,
+	{ method = "GET", cookie, body, requestOrigin = origin } = {},
+	bindings = env,
+) {
+	return app.request(
+		`${origin}${path}`,
+		{
+			method,
+			headers: {
+				Origin: requestOrigin,
+				...(cookie ? { Cookie: cookie } : {}),
+				...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+			},
+			...(body !== undefined ? { body: JSON.stringify(body) } : {}),
 		},
-		...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-	}, bindings);
+		bindings,
+	);
 }
 
 async function login() {
 	const response = await request("/api/login", {
-		method: "POST", body: { email: " MEMBER@Example.com " },
+		method: "POST",
+		body: { email: " MEMBER@Example.com " },
 	});
 	assert.equal(response.status, 200);
 	return response.headers.get("set-cookie").split(";")[0];
@@ -33,7 +42,8 @@ async function login() {
 
 test("approved email receives a secure session usable by protected APIs", async () => {
 	const response = await request("/api/login", {
-		method: "POST", body: { email: " MEMBER@Example.com " },
+		method: "POST",
+		body: { email: " MEMBER@Example.com " },
 	});
 	assert.equal(response.status, 200);
 	assert.deepEqual(await response.json(), { email: "member@example.com" });
@@ -50,16 +60,25 @@ test("approved email receives a secure session usable by protected APIs", async 
 
 test("unapproved and malformed emails are rejected without issuing cookies", async () => {
 	for (const [email, status] of [
-		["stranger@example.com", 403], ["member@example.com.evil", 403],
-		["invalid", 400], ["", 400], [null, 400],
+		["stranger@example.com", 403],
+		["member@example.com.evil", 403],
+		["invalid", 400],
+		["", 400],
+		[null, 400],
 	]) {
 		const response = await request("/api/login", { method: "POST", body: { email } });
 		assert.equal(response.status, status);
 		assert.equal(response.headers.get("set-cookie"), null);
 	}
-	const malformed = await app.request(`${origin}/api/login`, {
-		method: "POST", headers: { Origin: origin }, body: "{",
-	}, env);
+	const malformed = await app.request(
+		`${origin}/api/login`,
+		{
+			method: "POST",
+			headers: { Origin: origin },
+			body: "{",
+		},
+		env,
+	);
 	assert.equal(malformed.status, 400);
 });
 
@@ -67,15 +86,40 @@ test("missing, forged and revoked sessions cannot access protected routes", asyn
 	assert.equal((await request("/api/")).status, 401);
 	assert.equal((await request("/api/session", { cookie: "dashboard_session=forged" })).status, 401);
 	const cookie = await login();
-	assert.equal((await request("/api/session", {
-		cookie: cookie.replace("dashboard_session=", "dashboard_session=x"),
-	})).status, 401);
-	assert.equal((await request("/api/session", { cookie }, {
-		...env, ALLOWED_EMAILS: "second@example.com",
-	})).status, 401);
-	assert.equal((await request("/api/", { cookie }, {
-		...env, SESSION_SECRET: `${env.SESSION_SECRET}-rotated`,
-	})).status, 401);
+	assert.equal(
+		(
+			await request("/api/session", {
+				cookie: cookie.replace("dashboard_session=", "dashboard_session=x"),
+			})
+		).status,
+		401,
+	);
+	assert.equal(
+		(
+			await request(
+				"/api/session",
+				{ cookie },
+				{
+					...env,
+					ALLOWED_EMAILS: "second@example.com",
+				},
+			)
+		).status,
+		401,
+	);
+	assert.equal(
+		(
+			await request(
+				"/api/",
+				{ cookie },
+				{
+					...env,
+					SESSION_SECRET: `${env.SESSION_SECRET}-rotated`,
+				},
+			)
+		).status,
+		401,
+	);
 });
 
 test("expired and malformed signed sessions are rejected server-side", async () => {
@@ -96,14 +140,24 @@ test("expired and malformed signed sessions are rejected server-side", async () 
 });
 
 test("configuration fails closed and cross-origin state changes are denied", async () => {
-	for (const bindings of [{}, { ...env, SESSION_SECRET: "short" }, { ...env, ALLOWED_EMAILS: "" }]) {
+	for (const bindings of [
+		{},
+		{ ...env, SESSION_SECRET: "short" },
+		{ ...env, ALLOWED_EMAILS: "" },
+	]) {
 		assert.equal((await request("/api/", {}, bindings)).status, 503);
 	}
 	for (const path of ["/api/login", "/api/logout"]) {
-		assert.equal((await request(path, {
-			method: "POST", requestOrigin: "https://other.example",
-			body: { email: "member@example.com" },
-		})).status, 403);
+		assert.equal(
+			(
+				await request(path, {
+					method: "POST",
+					requestOrigin: "https://other.example",
+					body: { email: "member@example.com" },
+				})
+			).status,
+			403,
+		);
 	}
 });
 
@@ -145,27 +199,30 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 	assert.equal(typeof melody.templeComplete, "boolean");
 	const samantha = stakeBody.people.find((p) => p.name === "Dimas, Samantha");
 	assert.equal(samantha.baptismDate, "7/27/26");
-	assert.deepEqual({ ...stakeBody, people: undefined }, {
-		scope: "Stake",
-		selectedWard: null,
-		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
-		totalPeople: 53,
-		pde: {
-			complete: 17,
-			total: 53,
-			percent: 32.08,
-			planned: 4,
-			deferred: 3,
+	assert.deepEqual(
+		{ ...stakeBody, people: undefined },
+		{
+			scope: "Stake",
+			selectedWard: null,
+			wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
+			totalPeople: 53,
+			pde: {
+				complete: 17,
+				total: 53,
+				percent: 32.08,
+				planned: 4,
+				deferred: 3,
+			},
+			temple: {
+				complete: 3,
+				eligible: 8,
+				percent: 37.5,
+				planned: 1,
+				notYetEligible: 45,
+			},
+			people: undefined,
 		},
-		temple: {
-			complete: 3,
-			eligible: 8,
-			percent: 37.5,
-			planned: 1,
-			notYetEligible: 45,
-		},
-		people: undefined,
-	});
+	);
 
 	const wardResponse = await request("/api/dashboard/kpis?ward=2nd", { cookie });
 	assert.equal(wardResponse.status, 200);
@@ -177,27 +234,30 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 		[...wardNames].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
 	);
 	assert.ok(wardBody.people.some((p) => p.name === "Dimas, Samantha"));
-	assert.deepEqual({ ...wardBody, people: undefined }, {
-		scope: "2nd Ward",
-		selectedWard: "2nd",
-		wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
-		totalPeople: 10,
-		pde: {
-			complete: 3,
-			total: 10,
-			percent: 30,
-			planned: 0,
-			deferred: 0,
+	assert.deepEqual(
+		{ ...wardBody, people: undefined },
+		{
+			scope: "2nd Ward",
+			selectedWard: "2nd",
+			wards: ["1st", "2nd", "3rd", "4th", "5th", "6th", "9th"],
+			totalPeople: 10,
+			pde: {
+				complete: 3,
+				total: 10,
+				percent: 30,
+				planned: 0,
+				deferred: 0,
+			},
+			temple: {
+				complete: 2,
+				eligible: 3,
+				percent: 66.67,
+				planned: 0,
+				notYetEligible: 7,
+			},
+			people: undefined,
 		},
-		temple: {
-			complete: 2,
-			eligible: 3,
-			percent: 66.67,
-			planned: 0,
-			notYetEligible: 7,
-		},
-		people: undefined,
-	});
+	);
 
 	const unknownWard = await request("/api/dashboard/kpis?ward=99th", { cookie });
 	assert.equal(unknownWard.status, 400);

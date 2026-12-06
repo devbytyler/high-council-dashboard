@@ -55,24 +55,20 @@ const sessionDuration = 24 * 60 * 60;
 
 app.use("/api/*", async (c, next) => {
 	c.header("Cache-Control", "no-store");
-	if (
-		!c.env.ALLOWED_EMAILS?.trim() ||
-		!c.env.SESSION_SECRET ||
-		c.env.SESSION_SECRET.length < 32
-	) {
+	if (!c.env.ALLOWED_EMAILS?.trim() || !c.env.SESSION_SECRET || c.env.SESSION_SECRET.length < 32) {
 		return c.json({ error: "Access is not configured. Contact the administrator." }, 503);
 	}
-	if (
-		c.req.method !== "GET" &&
-		c.req.header("Origin") !== new URL(c.req.url).origin
-	) {
+	if (c.req.method !== "GET" && c.req.header("Origin") !== new URL(c.req.url).origin) {
 		return c.json({ error: "Request not permitted." }, 403);
 	}
 	await next();
 });
 
 function allowedEmails(value: string) {
-	return value.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+	return value
+		.split(",")
+		.map((email) => email.trim().toLowerCase())
+		.filter(Boolean);
 }
 
 app.post("/api/login", async (c) => {
@@ -83,9 +79,12 @@ app.post("/api/login", async (c) => {
 		return c.json({ error: "Provide a valid email address." }, 400);
 	}
 	const email = (
-		typeof body === "object" && body !== null && "email" in body &&
-		typeof body.email === "string" ? body.email : ""
-	).trim().toLowerCase();
+		typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
+			? body.email
+			: ""
+	)
+		.trim()
+		.toLowerCase();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
 		return c.json({ error: "Provide a valid email address." }, 400);
 	}
@@ -125,9 +124,12 @@ app.use("/api/*", async (c, next) => {
 		}
 	}
 	if (
-		typeof session === "object" && session !== null &&
-		"email" in session && typeof session.email === "string" &&
-		"expiresAt" in session && typeof session.expiresAt === "number" &&
+		typeof session === "object" &&
+		session !== null &&
+		"email" in session &&
+		typeof session.email === "string" &&
+		"expiresAt" in session &&
+		typeof session.expiresAt === "number" &&
 		session.expiresAt > Date.now() &&
 		allowedEmails(c.env.ALLOWED_EMAILS!).includes(session.email)
 	) {

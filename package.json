@@ -19,18 +19,17 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.52.1",
-		"@eslint/js": "9.39.1",
 		"@types/node": "24.10.1",
 		"@types/react": "19.2.7",
 		"@types/react-dom": "19.2.3",
 		"@vitejs/plugin-react": "5.1.1",
-		"eslint": "9.39.2",
-		"eslint-plugin-react-hooks": "7.0.1",
-		"eslint-plugin-react-refresh": "0.4.24",
-		"globals": "16.5.0",
+		"husky": "^9.1.7",
 		"jsdom": "^31.0.0",
+		"knip": "^6.52.0",
+		"lint-staged": "^17.6.3",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
 		"typescript": "5.9.3",
-		"typescript-eslint": "8.48.0",
 		"vite": "^7.0.0",
 		"wrangler": "4.136.1"
 	},
@@ -42,8 +41,25 @@
 		"check": "tsc && vite build && wrangler deploy --dry-run",
 		"deploy": "wrangler deploy",
 		"dev": "vite",
-		"lint": "eslint .",
-		"preview": "npm run build && vite preview"
+		"fmt": "oxfmt",
+		"fmt:check": "oxfmt --check",
+		"lint": "oxlint",
+		"lint:fix": "oxlint --fix",
+		"preview": "npm run build && vite preview",
+		"knip": "knip",
+		"typecheck": "tsc -b --noEmit",
+		"validate": "pnpm run --parallel '/^(fmt:check|lint|typecheck|knip|test)$/'",
+		"prepare": "husky"
 	},
-	"type": "module"
+	"lint-staged": {
+		"*.{ts,tsx,js,jsx,mjs,cjs}": [
+			"oxlint --fix --no-error-on-unmatched-pattern",
+			"oxfmt --no-error-on-unmatched-pattern"
+		],
+		"*.{json,jsonc,css,html,md,yaml,yml}": [
+			"oxfmt --no-error-on-unmatched-pattern"
+		]
+	},
+	"type": "module",
+	"packageManager": "pnpm@12.27.0+sha512.49a274cf0cd4b3674b4f03c089f686cd7437083d35f4393146f9262c1b3bb7cede18743b849b4d28c48b693952597e8f59da02115c53142b691e38e852088d05"
 }

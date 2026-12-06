@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Ban, Calendar, Check, ChevronDown, CircleUserRound, Download, Hourglass, LogOut, PersonSwimming } from "lucide-react";
+import {
+	Ban,
+	Calendar,
+	Check,
+	ChevronDown,
+	CircleUserRound,
+	Download,
+	Hourglass,
+	LogOut,
+	PersonSwimming,
+} from "lucide-react";
 import "./App.css";
 
 type User = { email: string };
@@ -59,7 +69,7 @@ function storeRememberedEmail(email: string) {
 }
 
 async function readUser(response: Response): Promise<User> {
-	const data = await response.json() as User & { error?: string };
+	const data = (await response.json()) as User & { error?: string };
 	if (!response.ok) {
 		throw new Error(data.error ?? "Unable to connect. Please try again.");
 	}
@@ -67,7 +77,7 @@ async function readUser(response: Response): Promise<User> {
 }
 
 async function readKpis(response: Response): Promise<StakeKpis> {
-	const data = await response.json() as Partial<StakeKpis> & { error?: string };
+	const data = (await response.json()) as Partial<StakeKpis> & { error?: string };
 	if (!response.ok) {
 		throw new Error(data.error ?? "Unable to load dashboard metrics.");
 	}
@@ -130,6 +140,7 @@ function parseCalendarDate(value: string): Date | null {
 	return null;
 }
 
+/** @lintignore App.test.mjs imports this through Vite's ssrLoadModule. */
 export function formatConvertTooltip(baptismDate: string, now: Date = new Date()): string {
 	const parsed = parseCalendarDate(baptismDate);
 	if (!parsed) return "Recent convert";
@@ -236,6 +247,7 @@ function App() {
 
 	useEffect(() => {
 		if (!user) {
+			// oxlint-disable-next-line react/set-state-in-effect -- Reset dashboard state when no user is signed in.
 			setKpis(null);
 			setSelectedWard("");
 			setRecentConvertOnly(false);
@@ -257,9 +269,7 @@ function App() {
 			})
 			.catch((err) => {
 				if (!controller.signal.aborted) {
-					setKpiError(
-						err instanceof Error ? err.message : "Unable to load dashboard metrics.",
-					);
+					setKpiError(err instanceof Error ? err.message : "Unable to load dashboard metrics.");
 				}
 			})
 			.finally(() => {
@@ -375,7 +385,11 @@ function App() {
 					</div>
 				</header>
 
-				{error && <p id="access-error" role="alert">{error}</p>}
+				{error && (
+					<p id="access-error" role="alert">
+						{error}
+					</p>
+				)}
 
 				{loadingKpis && !kpis ? (
 					<p role="status">Loading metrics...</p>
@@ -390,7 +404,8 @@ function App() {
 							<h2 className="kpi-label">Total People</h2>
 							<p className="kpi-value">{kpis.totalPeople}</p>
 							<p className="kpi-meta">
-								{kpis.temple.eligible} temple-eligible · {kpis.temple.notYetEligible} not yet eligible
+								{kpis.temple.eligible} temple-eligible · {kpis.temple.notYetEligible} not yet
+								eligible
 							</p>
 						</article>
 
@@ -411,7 +426,8 @@ function App() {
 								/>
 							</div>
 							<p className="kpi-meta">
-								{kpis.pde.complete} of {kpis.pde.total} complete · {kpis.pde.planned} planned · {kpis.pde.deferred} deferred
+								{kpis.pde.complete} of {kpis.pde.total} complete · {kpis.pde.planned} planned ·{" "}
+								{kpis.pde.deferred} deferred
 							</p>
 						</article>
 
@@ -442,149 +458,163 @@ function App() {
 					</section>
 				) : null}
 
-				{!kpiError && kpis ? (() => {
-					const visiblePeople = kpis.people.filter(
-						(person) =>
-							(!recentConvertOnly || person.convert) &&
-							(!templeEligibleOnly || person.templeEligible),
-					);
-					const emptyMessage =
-						recentConvertOnly && templeEligibleOnly
-							? "No temple-eligible recent converts in this view."
-							: recentConvertOnly
-								? "No recent converts in this view."
-								: templeEligibleOnly
-									? "No temple-eligible people in this view."
-									: "No people in this view.";
-					return (
-						<section
-							aria-label="People"
-							className={`people-section${loadingKpis ? " is-loading" : ""}`}
-						>
-							<div className="people-header">
-								<div className="people-title-group">
-									<h2>People</h2>
-									<span className="people-count">{visiblePeople.length}</span>
-								</div>
-								<div className="people-filters">
-									<button
-										type="button"
-										className={`filter-pill${recentConvertOnly ? " is-active" : ""}`}
-										aria-pressed={recentConvertOnly}
-										onClick={() => setRecentConvertOnly((active) => !active)}
-									>
-										Recent Convert
-									</button>
-									<button
-										type="button"
-										className={`filter-pill${templeEligibleOnly ? " is-active" : ""}`}
-										aria-pressed={templeEligibleOnly}
-										onClick={() => setTempleEligibleOnly((active) => !active)}
-									>
-										Temple Eligible
-									</button>
-								</div>
-							</div>
-							{visiblePeople.length === 0 ? (
-								<p className="people-empty">{emptyMessage}</p>
-							) : (
-								<ul className="people-list">
-									{visiblePeople.map((person) => {
-										const tooltipOpen = openConvertTooltipId === person.id;
-										const convertLabel = person.convert
-											? formatConvertTooltip(person.baptismDate)
-											: "";
-										return (
-											<li key={person.id} className="people-item">
-												<span className="people-ward">{person.ward} Ward</span>
-												<span className="people-name">{person.name}</span>
-												<div className="people-status">
-													{person.convert && (
-														<span
-															className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
-														>
-															<button
-																type="button"
-																className="convert-indicator"
-																aria-label={convertLabel}
-																aria-expanded={tooltipOpen}
-																onClick={() =>
-																	setOpenConvertTooltipId((current) =>
-																		current === person.id ? null : person.id,
-																	)
+				{!kpiError && kpis
+					? (() => {
+							const visiblePeople = kpis.people.filter(
+								(person) =>
+									(!recentConvertOnly || person.convert) &&
+									(!templeEligibleOnly || person.templeEligible),
+							);
+							const emptyMessage =
+								recentConvertOnly && templeEligibleOnly
+									? "No temple-eligible recent converts in this view."
+									: recentConvertOnly
+										? "No recent converts in this view."
+										: templeEligibleOnly
+											? "No temple-eligible people in this view."
+											: "No people in this view.";
+							return (
+								<section
+									aria-label="People"
+									className={`people-section${loadingKpis ? " is-loading" : ""}`}
+								>
+									<div className="people-header">
+										<div className="people-title-group">
+											<h2>People</h2>
+											<span className="people-count">{visiblePeople.length}</span>
+										</div>
+										<div className="people-filters">
+											<button
+												type="button"
+												className={`filter-pill${recentConvertOnly ? " is-active" : ""}`}
+												aria-pressed={recentConvertOnly}
+												onClick={() => setRecentConvertOnly((active) => !active)}
+											>
+												Recent Convert
+											</button>
+											<button
+												type="button"
+												className={`filter-pill${templeEligibleOnly ? " is-active" : ""}`}
+												aria-pressed={templeEligibleOnly}
+												onClick={() => setTempleEligibleOnly((active) => !active)}
+											>
+												Temple Eligible
+											</button>
+										</div>
+									</div>
+									{visiblePeople.length === 0 ? (
+										<p className="people-empty">{emptyMessage}</p>
+									) : (
+										<ul className="people-list">
+											{visiblePeople.map((person) => {
+												const tooltipOpen = openConvertTooltipId === person.id;
+												const convertLabel = person.convert
+													? formatConvertTooltip(person.baptismDate)
+													: "";
+												return (
+													<li key={person.id} className="people-item">
+														<span className="people-ward">{person.ward} Ward</span>
+														<span className="people-name">{person.name}</span>
+														<div className="people-status">
+															{person.convert && (
+																<span
+																	className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
+																>
+																	<button
+																		type="button"
+																		className="convert-indicator"
+																		aria-label={convertLabel}
+																		aria-expanded={tooltipOpen}
+																		onClick={() =>
+																			setOpenConvertTooltipId((current) =>
+																				current === person.id ? null : person.id,
+																			)
+																		}
+																	>
+																		<PersonSwimming size={16} aria-hidden="true" />
+																	</button>
+																	<span role="tooltip" className="convert-tooltip">
+																		{convertLabel}
+																	</span>
+																</span>
+															)}
+															<span
+																className={`status-pill status-pill--pde${
+																	person.pdeComplete
+																		? " is-complete"
+																		: person.pdePlanned
+																			? " is-planned"
+																			: person.pdeDeferred
+																				? " is-deferred"
+																				: ""
+																}`}
+																aria-label={
+																	person.pdeComplete
+																		? "PDE complete"
+																		: person.pdePlanned
+																			? "PDE planned"
+																			: person.pdeDeferred
+																				? "PDE deferred"
+																				: "PDE incomplete"
+																}
+																title={
+																	person.pdePlanned
+																		? "PDE planned"
+																		: person.pdeDeferred
+																			? "PDE deferred"
+																			: undefined
 																}
 															>
-																<PersonSwimming size={16} aria-hidden="true" />
-															</button>
-															<span role="tooltip" className="convert-tooltip">
-																{convertLabel}
+																{person.pdeComplete && (
+																	<Check size={12} strokeWidth={2.75} aria-hidden="true" />
+																)}
+																{person.pdePlanned && (
+																	<Calendar size={11} strokeWidth={2.4} aria-hidden="true" />
+																)}
+																{person.pdeDeferred && (
+																	<Ban size={12} strokeWidth={2.5} aria-hidden="true" />
+																)}
+																<span>PDE</span>
 															</span>
-														</span>
-													)}
-													<span
-														className={`status-pill status-pill--pde${
-															person.pdeComplete
-																? " is-complete"
-																: person.pdePlanned
-																	? " is-planned"
-																	: person.pdeDeferred
-																		? " is-deferred"
-																		: ""
-														}`}
-														aria-label={
-															person.pdeComplete
-																? "PDE complete"
-																: person.pdePlanned
-																	? "PDE planned"
-																	: person.pdeDeferred
-																		? "PDE deferred"
-																		: "PDE incomplete"
-														}
-														title={
-															person.pdePlanned
-																? "PDE planned"
-																: person.pdeDeferred
-																	? "PDE deferred"
-																	: undefined
-														}
-													>
-														{person.pdeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
-														{person.pdePlanned && <Calendar size={11} strokeWidth={2.4} aria-hidden="true" />}
-														{person.pdeDeferred && <Ban size={12} strokeWidth={2.5} aria-hidden="true" />}
-														<span>PDE</span>
-													</span>
-													<span
-														className={`status-pill status-pill--temple${
-															person.templeComplete
-																? " is-complete"
-																: !person.templeEligible
-																	? " is-waiting"
-																	: ""
-														}`}
-														aria-label={
-															person.templeComplete
-																? "Temple complete"
-																: !person.templeEligible
-																	? "Temple not yet eligible"
-																	: "Temple incomplete"
-														}
-														title={!person.templeComplete && !person.templeEligible ? "Not yet eligible" : undefined}
-													>
-														{person.templeComplete && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
-														{!person.templeComplete && !person.templeEligible && (
-															<Hourglass size={11} strokeWidth={2.25} aria-hidden="true" />
-														)}
-														<span>Temple</span>
-													</span>
-												</div>
-											</li>
-										);
-									})}
-								</ul>
-							)}
-						</section>
-					);
-				})() : null}
+															<span
+																className={`status-pill status-pill--temple${
+																	person.templeComplete
+																		? " is-complete"
+																		: !person.templeEligible
+																			? " is-waiting"
+																			: ""
+																}`}
+																aria-label={
+																	person.templeComplete
+																		? "Temple complete"
+																		: !person.templeEligible
+																			? "Temple not yet eligible"
+																			: "Temple incomplete"
+																}
+																title={
+																	!person.templeComplete && !person.templeEligible
+																		? "Not yet eligible"
+																		: undefined
+																}
+															>
+																{person.templeComplete && (
+																	<Check size={12} strokeWidth={2.75} aria-hidden="true" />
+																)}
+																{!person.templeComplete && !person.templeEligible && (
+																	<Hourglass size={11} strokeWidth={2.25} aria-hidden="true" />
+																)}
+																<span>Temple</span>
+															</span>
+														</div>
+													</li>
+												);
+											})}
+										</ul>
+									)}
+								</section>
+							);
+						})()
+					: null}
 			</main>
 		);
 	}
@@ -593,11 +623,15 @@ function App() {
 		<main className="card">
 			<p className="eyebrow">Spring Creek South Stake</p>
 			<h1>Temple and Family History Dashboard</h1>
-			{checking ? <p role="status">Checking access...</p> : (
+			{checking ? (
+				<p role="status">Checking access...</p>
+			) : (
 				<>
-					<p>{rememberedEmail
-						? "Welcome back. Continue with your remembered email address."
-						: "Enter your approved email address to continue."}</p>
+					<p>
+						{rememberedEmail
+							? "Welcome back. Continue with your remembered email address."
+							: "Enter your approved email address to continue."}
+					</p>
 					<form onSubmit={signIn}>
 						{!rememberedEmail && (
 							<>
@@ -619,7 +653,11 @@ function App() {
 							</>
 						)}
 						<button type="submit" disabled={busy}>
-							{busy ? "Checking..." : rememberedEmail ? `Continue as ${rememberedEmail}` : "Continue"}
+							{busy
+								? "Checking..."
+								: rememberedEmail
+									? `Continue as ${rememberedEmail}`
+									: "Continue"}
 						</button>
 						{rememberedEmail && (
 							<button
@@ -639,7 +677,11 @@ function App() {
 					</form>
 				</>
 			)}
-			{error && <p id="access-error" role="alert">{error}</p>}
+			{error && (
+				<p id="access-error" role="alert">
+					{error}
+				</p>
+			)}
 		</main>
 	);
 }

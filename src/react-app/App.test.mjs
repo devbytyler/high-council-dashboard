@@ -43,9 +43,42 @@ const sampleKpis = {
 		notYetEligible: 45,
 	},
 	people: [
-		{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: false, pdeDeferred: true, templeComplete: false, templeEligible: false },
-		{ id: "2nd-1", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdePlanned: false, pdeDeferred: false, templeComplete: true, templeEligible: true },
-		{ id: "2nd-2", name: "Planned, Person", ward: "2nd", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: true, pdeDeferred: false, templeComplete: false, templeEligible: true },
+		{
+			id: "1st-0",
+			name: "Carter, Melody",
+			ward: "1st",
+			convert: false,
+			baptismDate: "",
+			pdeComplete: false,
+			pdePlanned: false,
+			pdeDeferred: true,
+			templeComplete: false,
+			templeEligible: false,
+		},
+		{
+			id: "2nd-1",
+			name: "Dimas, Samantha",
+			ward: "2nd",
+			convert: true,
+			baptismDate: "7/27/26",
+			pdeComplete: true,
+			pdePlanned: false,
+			pdeDeferred: false,
+			templeComplete: true,
+			templeEligible: true,
+		},
+		{
+			id: "2nd-2",
+			name: "Planned, Person",
+			ward: "2nd",
+			convert: false,
+			baptismDate: "",
+			pdeComplete: false,
+			pdePlanned: true,
+			pdeDeferred: false,
+			templeComplete: false,
+			templeEligible: true,
+		},
 	],
 };
 
@@ -57,7 +90,20 @@ const wardKpisByWard = {
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
-		people: [{ id: "1st-0", name: "Carter, Melody", ward: "1st", convert: false, baptismDate: "", pdeComplete: false, pdePlanned: false, pdeDeferred: true, templeComplete: false, templeEligible: false }],
+		people: [
+			{
+				id: "1st-0",
+				name: "Carter, Melody",
+				ward: "1st",
+				convert: false,
+				baptismDate: "",
+				pdeComplete: false,
+				pdePlanned: false,
+				pdeDeferred: true,
+				templeComplete: false,
+				templeEligible: false,
+			},
+		],
 	},
 	"2nd": {
 		scope: "2nd Ward",
@@ -66,7 +112,20 @@ const wardKpisByWard = {
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
-		people: [{ id: "2nd-0", name: "Dimas, Samantha", ward: "2nd", convert: true, baptismDate: "7/27/26", pdeComplete: true, pdePlanned: false, pdeDeferred: false, templeComplete: true, templeEligible: true }],
+		people: [
+			{
+				id: "2nd-0",
+				name: "Dimas, Samantha",
+				ward: "2nd",
+				convert: true,
+				baptismDate: "7/27/26",
+				pdeComplete: true,
+				pdePlanned: false,
+				pdeDeferred: false,
+				templeComplete: true,
+				templeEligible: true,
+			},
+		],
 	},
 };
 
@@ -93,16 +152,12 @@ beforeEach(() => {
 			const url = new URL(path, "https://dashboard.example");
 			const ward = url.searchParams.get("ward");
 			const payload = ward ? wardKpisByWard[ward] : sampleKpis;
-			return Response.json(
-				kpiStatus === 200 ? payload : { error: "Unable to load metrics." },
-				{ status: kpiStatus },
-			);
+			return Response.json(kpiStatus === 200 ? payload : { error: "Unable to load metrics." }, {
+				status: kpiStatus,
+			});
 		}
 		const status = path === "/api/session" ? sessionStatus : loginStatus;
-		return Response.json(
-			status === 200 ? { email } : { error: "Access denied." },
-			{ status },
-		);
+		return Response.json(status === 200 ? { email } : { error: "Access denied." }, { status });
 	};
 	root = createRoot(document.getElementById("root"));
 });
@@ -122,9 +177,9 @@ async function render() {
 
 async function submit() {
 	await act(async () => {
-		document.querySelector("form").dispatchEvent(
-			new window.Event("submit", { bubbles: true, cancelable: true }),
-		);
+		document
+			.querySelector("form")
+			.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
 	});
 }
 
@@ -132,7 +187,10 @@ test("successful email entry is remembered across visits and checked again", asy
 	await render();
 	const input = document.querySelector("input");
 	await act(async () => {
-		Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(input, email);
+		Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(
+			input,
+			email,
+		);
 		input.dispatchEvent(new window.Event("input", { bubbles: true }));
 	});
 	await submit();
@@ -184,8 +242,12 @@ test("an existing session offers Continue rather than skipping the returning-use
 test("unavailable browser storage does not prevent admission", async () => {
 	sessionStatus = 200;
 	globalThis.localStorage = {
-		getItem() { throw new Error("Storage blocked"); },
-		setItem() { throw new Error("Storage blocked"); },
+		getItem() {
+			throw new Error("Storage blocked");
+		},
+		setItem() {
+			throw new Error("Storage blocked");
+		},
 	};
 	await render();
 	await submit();
@@ -246,12 +308,60 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 		hasIcon: pill.querySelector("svg") !== null,
 	}));
 	assert.deepEqual(statusPills, [
-		{ text: "PDE", label: "PDE deferred", complete: false, planned: false, deferred: true, waiting: false, hasIcon: true },
-		{ text: "Temple", label: "Temple not yet eligible", complete: false, planned: false, deferred: false, waiting: true, hasIcon: true },
-		{ text: "PDE", label: "PDE complete", complete: true, planned: false, deferred: false, waiting: false, hasIcon: true },
-		{ text: "Temple", label: "Temple complete", complete: true, planned: false, deferred: false, waiting: false, hasIcon: true },
-		{ text: "PDE", label: "PDE planned", complete: false, planned: true, deferred: false, waiting: false, hasIcon: true },
-		{ text: "Temple", label: "Temple incomplete", complete: false, planned: false, deferred: false, waiting: false, hasIcon: false },
+		{
+			text: "PDE",
+			label: "PDE deferred",
+			complete: false,
+			planned: false,
+			deferred: true,
+			waiting: false,
+			hasIcon: true,
+		},
+		{
+			text: "Temple",
+			label: "Temple not yet eligible",
+			complete: false,
+			planned: false,
+			deferred: false,
+			waiting: true,
+			hasIcon: true,
+		},
+		{
+			text: "PDE",
+			label: "PDE complete",
+			complete: true,
+			planned: false,
+			deferred: false,
+			waiting: false,
+			hasIcon: true,
+		},
+		{
+			text: "Temple",
+			label: "Temple complete",
+			complete: true,
+			planned: false,
+			deferred: false,
+			waiting: false,
+			hasIcon: true,
+		},
+		{
+			text: "PDE",
+			label: "PDE planned",
+			complete: false,
+			planned: true,
+			deferred: false,
+			waiting: false,
+			hasIcon: true,
+		},
+		{
+			text: "Temple",
+			label: "Temple incomplete",
+			complete: false,
+			planned: false,
+			deferred: false,
+			waiting: false,
+			hasIcon: false,
+		},
 	]);
 
 	const filterButtons = [...document.querySelectorAll(".filter-pill")];

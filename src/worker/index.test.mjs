@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { Hono } from "hono";
 import { setSignedCookie } from "hono/cookie";
 import app, { clearSheetCache } from "./index.ts";
@@ -8,8 +8,21 @@ import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 const env = {
 	ALLOWED_EMAILS: " member@example.com , second@example.com ",
 	SESSION_SECRET: "test-only-secret-that-is-at-least-32-characters",
+	TURNSTILE_SECRET: "test-only-turnstile-secret",
+	TURNSTILE_HOSTNAMES: " dashboard.example ",
 };
 const origin = "https://dashboard.example";
+const siteverifyUrl = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const tokenField = "cf-turnstile-response";
+const token = "test-turnstile-token";
+const approvedChallenge = { success: true, action: "login", hostname: "dashboard.example" };
+
+beforeEach(({ mock }) => {
+	mock.method(globalThis, "fetch", async (url) => {
+		assert.equal(url, siteverifyUrl);
+		return Response.json(approvedChallenge);
+	});
+});
 
 function request(
 	path,
@@ -34,7 +47,7 @@ function request(
 async function login() {
 	const response = await request("/api/login", {
 		method: "POST",
-		body: { email: " MEMBER@Example.com " },
+		body: { email: " MEMBER@Example.com ", [tokenField]: token },
 	});
 	assert.equal(response.status, 200);
 	return response.headers.get("set-cookie").split(";")[0];
@@ -43,7 +56,7 @@ async function login() {
 test("approved email receives a secure session usable by protected APIs", async () => {
 	const response = await request("/api/login", {
 		method: "POST",
-		body: { email: " MEMBER@Example.com " },
+		body: { email: " MEMBER@Example.com ", [tokenField]: token },
 	});
 	assert.equal(response.status, 200);
 	assert.deepEqual(await response.json(), { email: "member@example.com" });
@@ -66,7 +79,10 @@ test("unapproved and malformed emails are rejected without issuing cookies", asy
 		["", 400],
 		[null, 400],
 	]) {
-		const response = await request("/api/login", { method: "POST", body: { email } });
+		const response = await request("/api/login", {
+			method: "POST",
+			body: { email, [tokenField]: token },
+		});
 		assert.equal(response.status, status);
 		assert.equal(response.headers.get("set-cookie"), null);
 	}
@@ -80,6 +96,52 @@ test("unapproved and malformed emails are rejected without issuing cookies", asy
 		env,
 	);
 	assert.equal(malformed.status, 400);
+});
+
+test("login rejects missing or oversized tokens and missing Turnstile configuration", async () => {
+	for (const [status, responseToken, bindings] of [
+		[403, undefined, env],
+		[403, " ".repeat(20), env],
+		[403, "a".repeat(2049), env],
+		[503, token, { ...env, TURNSTILE_SECRET: "" }],
+		[503, token, { ...env, TURNSTILE_HOSTNAMES: " , " }],
+	]) {
+		const response = await request(
+			"/api/login",
+			{ method: "POST", body: { email: "member@example.com", [tokenField]: responseToken } },
+			bindings,
+		);
+		assert.equal(response.status, status);
+		assert.equal(response.headers.get("set-cookie"), null);
+	}
+	assert.equal(globalThis.fetch.mock.callCount(), 0);
+});
+
+test("login rejects Siteverify replay, action mismatch, hostname mismatch and upstream failure", async () => {
+	const failures = [
+		Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] }),
+		Response.json({ ...approvedChallenge, action: "signup" }),
+		Response.json({ ...approvedChallenge, hostname: "unapproved.example" }),
+		Response.json({ ...approvedChallenge, success: "true" }),
+		new Response("Unavailable", { status: 503 }),
+	];
+	globalThis.fetch.mock.mockImplementation(async (url, options) => {
+		assert.equal(url, siteverifyUrl);
+		assert.equal(options.method, "POST");
+		assert.equal(options.body.get("secret"), env.TURNSTILE_SECRET);
+		assert.equal(options.body.get("response"), token);
+		return failures.shift();
+	});
+	const failureCount = failures.length;
+	for (let attempt = 0; attempt < failureCount; attempt++) {
+		const response = await request("/api/login", {
+			method: "POST",
+			body: { email: "member@example.com", [tokenField]: token },
+		});
+		assert.equal(response.status, 403);
+		assert.equal(response.headers.get("set-cookie"), null);
+	}
+	assert.equal(failures.length, 0);
 });
 
 test("missing, forged and revoked sessions cannot access protected routes", async () => {
@@ -299,17 +361,16 @@ test("dashboard KPIs fetch and cache live CSV when GOOGLE_SHEET_CSV_URL is set",
 		'1st,"Live, Person",16,F,TRUE,6/1/26,N/A,Yes,6/15/26,Yes,7/1/26,',
 	].join("\n");
 
-	globalThis.fetch = async (url) => {
-		fetchCount++;
-		assert.equal(url, "https://docs.google.com/spreadsheets/d/test/export?format=csv&gid=0");
-		return new Response(sampleCsv, {
-			status: 200,
-			headers: { "Content-Type": "text/csv; charset=utf-8" },
-		});
-	};
-
 	try {
 		const cookie = await login();
+		globalThis.fetch = async (url) => {
+			fetchCount++;
+			assert.equal(url, "https://docs.google.com/spreadsheets/d/test/export?format=csv&gid=0");
+			return new Response(sampleCsv, {
+				status: 200,
+				headers: { "Content-Type": "text/csv; charset=utf-8" },
+			});
+		};
 		const sheetEnv = {
 			...env,
 			GOOGLE_SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/test/export?format=csv&gid=0",

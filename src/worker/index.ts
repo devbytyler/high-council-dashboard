@@ -7,6 +7,8 @@ type Bindings = {
 	ALLOWED_EMAILS?: string;
 	SESSION_SECRET?: string;
 	GOOGLE_SHEET_CSV_URL?: string;
+	TURNSTILE_SECRET?: string;
+	TURNSTILE_HOSTNAMES?: string;
 };
 
 const SHEET_CACHE_TTL_MS = 60_000;
@@ -71,6 +73,44 @@ function allowedEmails(value: string) {
 		.filter(Boolean);
 }
 
+async function verifyLoginChallenge(
+	token: string,
+	secret: string,
+	hostnames: Set<string>,
+	clientIp?: string,
+) {
+	const body = new URLSearchParams({ secret, response: token });
+	if (clientIp) body.set("remoteip", clientIp);
+
+	try {
+		const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			signal: AbortSignal.timeout(10_000),
+			body,
+		});
+		if (!response.ok) {
+			console.error("Turnstile Siteverify HTTP error", response.status);
+			return false;
+		}
+		const result: unknown = await response.json();
+		return (
+			typeof result === "object" &&
+			result !== null &&
+			"success" in result &&
+			result.success === true &&
+			"action" in result &&
+			result.action === "login" &&
+			"hostname" in result &&
+			typeof result.hostname === "string" &&
+			hostnames.has(result.hostname)
+		);
+	} catch {
+		console.error("Turnstile Siteverify request failed or returned invalid JSON.");
+		return false;
+	}
+}
+
 app.post("/api/login", async (c) => {
 	let body: unknown;
 	try {
@@ -87,6 +127,30 @@ app.post("/api/login", async (c) => {
 		.toLowerCase();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
 		return c.json({ error: "Provide a valid email address." }, 400);
+	}
+	const secret = c.env.TURNSTILE_SECRET?.trim();
+	const hostnames = new Set(
+		c.env.TURNSTILE_HOSTNAMES?.split(",")
+			.map((hostname) => hostname.trim())
+			.filter(Boolean),
+	);
+	if (!secret || hostnames.size === 0) {
+		return c.json(
+			{ error: "Browser verification is not configured. Contact the administrator." },
+			503,
+		);
+	}
+	const token =
+		typeof body === "object" && body !== null && "cf-turnstile-response" in body
+			? body["cf-turnstile-response"]
+			: undefined;
+	if (
+		typeof token !== "string" ||
+		token.length > 2048 ||
+		!token.trim() ||
+		!(await verifyLoginChallenge(token, secret, hostnames, c.req.header("CF-Connecting-IP")))
+	) {
+		return c.json({ error: "Browser verification failed. Please try again." }, 403);
 	}
 	if (!allowedEmails(c.env.ALLOWED_EMAILS!).includes(email)) {
 		return c.json({ error: "Unable to grant access with that email address." }, 403);

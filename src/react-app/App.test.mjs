@@ -22,6 +22,8 @@ let requests;
 let loginStatus;
 let sessionStatus;
 let kpiStatus;
+let widgetOptions;
+let resetWidgets;
 
 const sampleKpis = {
 	scope: "Stake",
@@ -146,6 +148,18 @@ beforeEach(() => {
 	loginStatus = 200;
 	sessionStatus = 401;
 	kpiStatus = 200;
+	widgetOptions = undefined;
+	resetWidgets = [];
+	window.turnstile = {
+		render(_container, options) {
+			widgetOptions = options;
+			return "login-widget";
+		},
+		reset(id) {
+			resetWidgets.push(id);
+		},
+		remove() {},
+	};
 	globalThis.fetch = async (path, options) => {
 		requests.push({ path, options });
 		if (path.startsWith("/api/dashboard/kpis")) {
@@ -175,7 +189,8 @@ async function render() {
 	await act(async () => root.render(createElement(App)));
 }
 
-async function submit() {
+async function submit(token = "test-turnstile-token") {
+	if (token) await act(async () => widgetOptions.callback(token));
 	await act(async () => {
 		document
 			.querySelector("form")
@@ -210,7 +225,37 @@ test("successful email entry is remembered across visits and checked again", asy
 	await submit();
 	const logins = requests.filter(({ path }) => path === "/api/login");
 	assert.equal(logins.length, 2);
-	assert.deepEqual(JSON.parse(logins[1].options.body), { email });
+	assert.deepEqual(JSON.parse(logins[1].options.body), {
+		email,
+		"cf-turnstile-response": "test-turnstile-token",
+	});
+});
+
+test("login waits for a current challenge and resets it after a rejected attempt", async () => {
+	localStorage.setItem(storageKey, email);
+	loginStatus = 403;
+	await render();
+	const button = document.querySelector("button[type='submit']");
+	const logins = () => requests.filter(({ path }) => path === "/api/login");
+	assert.equal(button.disabled, true);
+	await submit(null);
+	assert.equal(logins().length, 0);
+
+	await act(async () => widgetOptions.callback("expired-token"));
+	assert.equal(button.disabled, false);
+	await act(async () => widgetOptions["expired-callback"]());
+	assert.equal(button.disabled, true);
+	await submit(null);
+	assert.equal(logins().length, 0);
+
+	await submit("first-token");
+	assert.deepEqual(resetWidgets, ["login-widget"]);
+	assert.equal(button.disabled, true);
+	await submit("retry-token");
+	assert.deepEqual(
+		logins().map(({ options }) => JSON.parse(options.body)["cf-turnstile-response"]),
+		["first-token", "retry-token"],
+	);
 });
 
 test("a remembered email never grants access when the server rejects it", async () => {

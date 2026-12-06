@@ -11,6 +11,7 @@ import {
 	LogOut,
 	PersonSwimming,
 } from "lucide-react";
+import { useLoginTurnstile } from "./useLoginTurnstile.ts";
 import "./App.css";
 
 type User = { email: string };
@@ -184,6 +185,7 @@ function App() {
 	const [kpiError, setKpiError] = useState("");
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const userMenuRef = useRef<HTMLDivElement>(null);
+	const turnstile = useLoginTurnstile(!checking && !user);
 
 	useEffect(() => {
 		if (!userMenuOpen) return;
@@ -280,13 +282,17 @@ function App() {
 
 	async function signIn(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (busy || !turnstile.token) return;
 		setBusy(true);
 		setError("");
 		try {
 			const response = await fetch("/api/login", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email: rememberedEmail || email }),
+				body: JSON.stringify({
+					email: rememberedEmail || email,
+					"cf-turnstile-response": turnstile.token,
+				}),
 			});
 			const admittedUser = await readUser(response);
 			storeRememberedEmail(admittedUser.email);
@@ -296,6 +302,7 @@ function App() {
 		} catch (error) {
 			setError(error instanceof Error ? error.message : "Unable to connect. Please try again.");
 		} finally {
+			turnstile.reset();
 			setBusy(false);
 		}
 	}
@@ -652,7 +659,13 @@ function App() {
 								/>
 							</>
 						)}
-						<button type="submit" disabled={busy}>
+						<div ref={turnstile.containerRef} />
+						{turnstile.error ? (
+							<p role="alert">{turnstile.error}</p>
+						) : (
+							!turnstile.token && !busy && <p role="status">Verifying your browser...</p>
+						)}
+						<button type="submit" disabled={busy || !turnstile.token}>
 							{busy
 								? "Checking..."
 								: rememberedEmail

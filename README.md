@@ -59,6 +59,15 @@ npx wrangler secret put ALLOWED_EMAILS
 npx wrangler secret put SESSION_SECRET
 ```
 
+Sign-in also requires Cloudflare Turnstile. Store the existing widget's secret as
+`TURNSTILE_SECRET` in `.dev.vars` for local development and as a Worker secret
+for production. Set `TURNSTILE_HOSTNAMES` to the comma-separated frontend hosts
+for that environment, without schemes or ports: `localhost,127.0.0.1` locally
+and `timeandtalents.org` in production. Each host must already be allowed on the
+widget. Never include local hostnames in the production allowlist. The Worker
+checks the single-use token, the `login` action, and the hostname before
+granting access. Turnstile does not verify email ownership.
+
 Email matching ignores case and surrounding whitespace. Missing configuration
 denies access. Sessions last 24 hours in signed, HttpOnly, SameSite cookies
 (Secure on HTTPS); all `/api/*` routes except login and logout require a valid

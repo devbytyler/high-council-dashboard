@@ -505,6 +505,76 @@
 	}
 }
 
+@media print {
+	body {
+		background: #fff;
+	}
+
+	#root {
+		max-width: none;
+		padding: 0 2px;
+	}
+
+	.dashboard {
+		gap: 1rem;
+	}
+
+	.kpi-card,
+	.people-section {
+		box-sizing: border-box;
+		box-shadow: none;
+	}
+
+	.header-action-btn,
+	.user-menu,
+	.filter-select-icon,
+	.convert-tooltip,
+	.filter-pill:not(.is-active) {
+		display: none;
+	}
+
+	.filter-select {
+		border: none;
+		padding: 0;
+		min-width: 0;
+		height: auto;
+		font-weight: 600;
+		background: transparent;
+	}
+
+	.kpi-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+
+	.kpi-card {
+		padding: 1rem;
+		break-inside: avoid;
+	}
+
+	.people-section {
+		overflow: visible;
+	}
+
+	.people-header {
+		padding: 0.65rem 1rem;
+	}
+
+	.people-item {
+		padding: 0.45rem 1rem;
+		break-inside: avoid;
+	}
+
+	.status-pill,
+	.progress-track,
+	.progress-fill,
+	.people-count,
+	.filter-pill.is-active {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+}
+
 h1 {
 	margin-top: 0;
 	font-size: 1.8rem;

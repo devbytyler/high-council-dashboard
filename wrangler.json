@@ -13,6 +13,6 @@
 		"not_found_handling": "single-page-application"
 	},
 	"vars": {
-		"TURNSTILE_HOSTNAMES": "timeandtalents.org"
+		"TURNSTILE_HOSTNAMES": "tfh.timeandtalents.org"
 	}
 }

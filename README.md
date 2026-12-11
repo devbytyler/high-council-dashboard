@@ -42,45 +42,52 @@ A live deployment of this template is available at:
 
 ## Development
 
-### Email admission
+### Passwordless sign-in
 
-Access uses a fixed, server-side email allowlist. It does **not** verify email
-ownership: anyone who knows an approved address can enter as that user.
+Approved users enter their email and open the one-time link Resend sends them.
+Open the link within five minutes and in the browser you want to stay signed in
+to. Better Auth stores sessions in D1 and renews them with use, so a browser can
+stay signed in for 90 days after its last authenticated request. Sign-out
+ends the current session. `ALLOWED_EMAILS` is a comma-separated Worker secret;
+matching ignores case and whitespace. Removing an address blocks its next
+protected API request, even with an existing session. The SPA shell is public;
+keep private data behind authenticated APIs.
 
-For local development, copy `.dev.vars.example` to `.dev.vars`. Set
-`ALLOWED_EMAILS` to a comma-separated list of approved addresses and
-`SESSION_SECRET` to a random secret of at least 32 characters (generate one with
-`openssl rand -hex 32`). Do not commit the populated file.
-
-For production, configure both values as Cloudflare Worker secrets:
+For local development, use `.dev.vars.example` as a reference for your ignored
+`.dev.vars`. Set `ALLOWED_EMAILS`, a fresh `BETTER_AUTH_SECRET` (generate with
+`openssl rand -hex 32`), `RESEND_API_KEY`, and `TURNSTILE_SECRET`. Set
+`BETTER_AUTH_URL` to the exact origin you open in the browser (for example
+`http://localhost:5173`, without a trailing slash). Include that hostname in
+`TURNSTILE_HOSTNAMES` and in the widget configuration. Then apply the local D1
+migration and start Vite:
 
 ```bash
-npx wrangler secret put ALLOWED_EMAILS
-npx wrangler secret put SESSION_SECRET
+pnpm exec wrangler d1 migrations apply AUTH_DB --local
+pnpm dev
 ```
 
-Sign-in also requires Cloudflare Turnstile. Store the existing widget's secret as
-`TURNSTILE_SECRET` in `.dev.vars` for local development and as a Worker secret
-for production. Set `TURNSTILE_HOSTNAMES` to the comma-separated frontend hosts
-for that environment, without schemes or ports: `localhost,127.0.0.1` locally
-and `timeandtalents.org` in production. Each host must already be allowed on the
-widget. Never include local hostnames in the production allowlist. The Worker
-checks the single-use token, the `login` action, and the hostname before
-granting access. Turnstile does not verify email ownership.
+The `onboarding@resend.dev` sender only delivers to your Resend account email
+address. Automated tests (`pnpm test`) use local D1 and fake Resend delivery.
 
-Email matching ignores case and surrounding whitespace. Missing configuration
-denies access. Sessions last 24 hours in signed, HttpOnly, SameSite cookies
-(Secure on HTTPS); all `/api/*` routes except login and logout require a valid
-session. Removing an address revokes its access on its next API request.
-The static application shell is public; keep private data behind protected APIs,
-not in bundled client files or public assets.
+Before deploying:
 
-The browser remembers the last successful email in local storage and offers
-"Continue as" on later visits, including after signing out or session expiry.
-"Use a different email" clears the remembered address. Continuing always checks
-the server allowlist again; the stored address is not proof of access.
-
-Run admission tests with `npm test` using Node.js 22.18+ (native TypeScript support).
+1. Verify a [sending domain in Resend](https://resend.com/docs/dashboard/domains/introduction)
+   and set `RESEND_FROM` in the Worker configuration to an address on that
+   domain. Leave click tracking off for sign-in emails.
+2. The `AUTH_DB` binding in `wrangler.json` points to the production D1 database.
+   If setting up another Cloudflare account, create a database with
+   `pnpm exec wrangler d1 create high-council-auth` and use its `database_id`.
+   Keep the production `BETTER_AUTH_URL` at the exact HTTPS dashboard origin
+   and only production hostnames in `TURNSTILE_HOSTNAMES`.
+3. Keep the existing `ALLOWED_EMAILS` Worker secret. Set fresh credentials with
+   `pnpm exec wrangler secret put BETTER_AUTH_SECRET` and
+   `pnpm exec wrangler secret put RESEND_API_KEY`. Revoke any exposed Resend
+   key and rotate the Turnstile secret if it was previously committed.
+   Never put replacements in source or frontend configuration.
+4. Run `pnpm exec wrangler d1 migrations apply AUTH_DB --remote` before deploying
+   the new Worker. Existing users will need a sign-in link on their first visit.
+   After deploying, try sign-in from more than one email provider, check that an
+   unapproved mailbox gets no message, and verify sign-out.
 
 Install dependencies with the project's pinned pnpm version:
 

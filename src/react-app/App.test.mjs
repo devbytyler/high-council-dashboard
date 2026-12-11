@@ -5,12 +5,10 @@ import { JSDOM } from "jsdom";
 import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 
-const storageKey = "dashboard.rememberedEmail";
 const email = "member@example.com";
 const dom = new JSDOM("<div id='root'></div>", { url: "https://dashboard.example" });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
-globalThis.localStorage = dom.window.localStorage;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let server;
@@ -142,8 +140,7 @@ before(async () => {
 });
 
 beforeEach(() => {
-	globalThis.localStorage = dom.window.localStorage;
-	localStorage.clear();
+	window.history.replaceState(null, "", "/");
 	requests = [];
 	loginStatus = 200;
 	sessionStatus = 401;
@@ -171,7 +168,13 @@ beforeEach(() => {
 			});
 		}
 		const status = path === "/api/session" ? sessionStatus : loginStatus;
-		return Response.json(status === 200 ? { email } : { error: "Access denied." }, { status });
+		const payload =
+			status === 200
+				? path === "/api/session"
+					? { email }
+					: { success: true }
+				: { error: "Access denied." };
+		return Response.json(payload, { status });
 	};
 	root = createRoot(document.getElementById("root"));
 });
@@ -198,43 +201,46 @@ async function submit(token = "test-turnstile-token") {
 	});
 }
 
-test("successful email entry is remembered across visits and checked again", async () => {
-	await render();
+async function enterEmail(value) {
 	const input = document.querySelector("input");
 	await act(async () => {
 		Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(
 			input,
-			email,
+			value,
 		);
 		input.dispatchEvent(new window.Event("input", { bubbles: true }));
 	});
-	await submit();
-	assert.ok(document.querySelector(".user-menu-trigger"));
-	assert.equal(localStorage.getItem(storageKey), email);
-	assert.equal(document.querySelector("[role='menuitem']"), null);
-	await act(async () => document.querySelector(".user-menu-trigger").click());
-	assert.match(document.querySelector(".user-greeting").textContent, /Hello, member/);
-	assert.equal(document.querySelector("[role='menuitem']").textContent, "Sign out");
-	await act(async () => document.querySelector("[role='menuitem']").click());
-	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
-	assert.equal(localStorage.getItem(storageKey), email);
-	await act(async () => root.unmount());
-	root = createRoot(document.getElementById("root"));
+}
+
+test("requesting a sign-in link prompts the user to check their inbox, without showing the dashboard", async () => {
 	await render();
-	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
+	await enterEmail(email);
 	await submit();
-	const logins = requests.filter(({ path }) => path === "/api/login");
-	assert.equal(logins.length, 2);
-	assert.deepEqual(JSON.parse(logins[1].options.body), {
+	assert.equal(document.querySelector(".user-menu-trigger"), null);
+	assert.match(
+		document.querySelector("[role='status']").textContent,
+		/a sign-in link is on its way/,
+	);
+	assert.equal(
+		document.querySelector("button[type='submit']").textContent,
+		"Send another sign-in link",
+	);
+	assert.deepEqual(JSON.parse(requests.find(({ path }) => path === "/api/login").options.body), {
 		email,
 		"cf-turnstile-response": "test-turnstile-token",
 	});
+	assert.equal(
+		requests.some(({ path }) => path.startsWith("/api/dashboard/")),
+		false,
+	);
+	await enterEmail("second@example.com");
+	assert.equal(document.querySelector("button[type='submit']").textContent, "Send sign-in link");
 });
 
 test("login waits for a current challenge and resets it after a rejected attempt", async () => {
-	localStorage.setItem(storageKey, email);
 	loginStatus = 403;
 	await render();
+	await enterEmail(email);
 	const button = document.querySelector("button[type='submit']");
 	const logins = () => requests.filter(({ path }) => path === "/api/login");
 	assert.equal(button.disabled, true);
@@ -250,6 +256,7 @@ test("login waits for a current challenge and resets it after a rejected attempt
 
 	await submit("first-token");
 	assert.deepEqual(resetWidgets, ["login-widget"]);
+	assert.equal(document.querySelector("[role='alert']").textContent, "Access denied.");
 	assert.equal(button.disabled, true);
 	await submit("retry-token");
 	assert.deepEqual(
@@ -258,52 +265,43 @@ test("login waits for a current challenge and resets it after a rejected attempt
 	);
 });
 
-test("a remembered email never grants access when the server rejects it", async () => {
-	localStorage.setItem(storageKey, email);
-	loginStatus = 403;
+test("an invalid link returns to sign-in with a retry message", async () => {
+	window.history.replaceState(null, "", "/?login=link&error=INVALID_TOKEN");
 	await render();
-	assert.equal(document.querySelector("input"), null);
-	await submit();
-	assert.equal(document.querySelector("[role='alert']").textContent, "Access denied.");
+	assert.match(document.querySelector("[role='alert']").textContent, /link is no longer valid/);
 	assert.equal(document.querySelector(".user-menu-trigger"), null);
-	await act(async () => {
-		document.querySelector("button.secondary").click();
-	});
-	assert.equal(localStorage.getItem(storageKey), null);
 	assert.ok(document.querySelector("input"));
-	assert.equal(document.querySelector("[role='alert']"), null);
 });
 
-test("an existing session offers Continue rather than skipping the returning-user screen", async () => {
+test("a returning browser opens the dashboard directly and can sign out", async () => {
 	sessionStatus = 200;
 	await render();
-	assert.equal(document.querySelector("button").textContent, `Continue as ${email}`);
-	assert.equal(localStorage.getItem(storageKey), email);
+	assert.ok(document.querySelector(".user-menu-trigger"));
+	assert.equal(
+		requests.some(({ path }) => path === "/api/login"),
+		false,
+	);
+	await act(async () => document.querySelector(".user-menu-trigger").click());
+	assert.equal(document.querySelector("[role='menuitem']").textContent, "Sign out");
+	await act(async () => document.querySelector("[role='menuitem']").click());
+	assert.ok(
+		requests.some(({ path, options }) => path === "/api/logout" && options.method === "POST"),
+	);
 	assert.equal(document.querySelector(".user-menu-trigger"), null);
-	await submit();
-	assert.ok(document.querySelector(".user-menu-trigger"));
+	assert.ok(document.querySelector("input"));
 });
 
-test("unavailable browser storage does not prevent admission", async () => {
+test("an API session rejection returns the user to sign-in", async () => {
 	sessionStatus = 200;
-	globalThis.localStorage = {
-		getItem() {
-			throw new Error("Storage blocked");
-		},
-		setItem() {
-			throw new Error("Storage blocked");
-		},
-	};
+	kpiStatus = 401;
 	await render();
-	await submit();
-	assert.ok(document.querySelector(".user-menu-trigger"));
+	assert.equal(document.querySelector(".user-menu-trigger"), null);
+	assert.ok(document.querySelector("input"));
 });
 
 test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	sessionStatus = 200;
 	await render();
-	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 0);
-	await submit();
 	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 1);
 	assert.ok(document.querySelector(".user-menu svg.user-avatar"));
 	assert.equal(document.querySelector(".user-menu-trigger").textContent, "");
@@ -474,7 +472,6 @@ test("KPI fetch failure displays an error alert", async () => {
 	sessionStatus = 200;
 	kpiStatus = 500;
 	await render();
-	await submit();
 	assert.equal(document.querySelector("[role='alert']").textContent, "Unable to load metrics.");
 	assert.equal(document.querySelectorAll(".kpi-card").length, 0);
 });

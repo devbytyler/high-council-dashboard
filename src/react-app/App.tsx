@@ -50,23 +50,13 @@ type StakeKpis = {
 	people: PersonSummary[];
 };
 
-const rememberedEmailKey = "dashboard.rememberedEmail";
-
-function readRememberedEmail() {
-	try {
-		return localStorage.getItem(rememberedEmailKey) ?? "";
-	} catch {
-		return "";
-	}
-}
-
-function storeRememberedEmail(email: string) {
-	try {
-		if (email) localStorage.setItem(rememberedEmailKey, email);
-		else localStorage.removeItem(rememberedEmailKey);
-	} catch {
-		// Admission still works when browser storage is unavailable.
-	}
+function readLinkError() {
+	const query = new URLSearchParams(window.location.search);
+	const error = query.get("error");
+	if (query.get("login") !== "link" || !error) return "";
+	return error === "UNAVAILABLE"
+		? "Unable to verify your sign-in link. Please try again."
+		: "This sign-in link is no longer valid. Request a new one below.";
 }
 
 async function readUser(response: Response): Promise<User> {
@@ -172,10 +162,10 @@ export function formatConvertTooltip(baptismDate: string, now: Date = new Date()
 function App() {
 	const [user, setUser] = useState<User | null>(null);
 	const [email, setEmail] = useState("");
-	const [rememberedEmail, setRememberedEmail] = useState(readRememberedEmail);
+	const [linkSent, setLinkSent] = useState(false);
 	const [checking, setChecking] = useState(true);
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState("");
+	const [error, setError] = useState(readLinkError);
 	const [kpis, setKpis] = useState<StakeKpis | null>(null);
 	const [selectedWard, setSelectedWard] = useState("");
 	const [recentConvertOnly, setRecentConvertOnly] = useState(false);
@@ -231,8 +221,7 @@ function App() {
 				if (response.status !== 401) {
 					const previousUser = await readUser(response);
 					if (!controller.signal.aborted) {
-						storeRememberedEmail(previousUser.email);
-						setRememberedEmail(previousUser.email);
+						setUser(previousUser);
 					}
 				}
 			})
@@ -265,8 +254,12 @@ function App() {
 		setLoadingKpis(true);
 		setKpiError("");
 		fetch(url, { signal: controller.signal })
-			.then(readKpis)
-			.then((data) => {
+			.then(async (response) => {
+				if (response.status === 401) {
+					if (!controller.signal.aborted) setUser(null);
+					return;
+				}
+				const data = await readKpis(response);
 				if (!controller.signal.aborted) setKpis(data);
 			})
 			.catch((err) => {
@@ -284,21 +277,22 @@ function App() {
 		event.preventDefault();
 		if (busy || !turnstile.token) return;
 		setBusy(true);
+		setLinkSent(false);
 		setError("");
 		try {
 			const response = await fetch("/api/login", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					email: rememberedEmail || email,
+					email,
 					"cf-turnstile-response": turnstile.token,
 				}),
 			});
-			const admittedUser = await readUser(response);
-			storeRememberedEmail(admittedUser.email);
-			setRememberedEmail(admittedUser.email);
-			setUser(admittedUser);
-			setEmail("");
+			if (!response.ok) {
+				const data = (await response.json()) as { error?: string };
+				throw new Error(data.error ?? "Unable to request a sign-in link. Please try again.");
+			}
+			setLinkSent(true);
 		} catch (error) {
 			setError(error instanceof Error ? error.message : "Unable to connect. Please try again.");
 		} finally {
@@ -315,6 +309,7 @@ function App() {
 			const response = await fetch("/api/logout", { method: "POST" });
 			if (!response.ok) throw new Error("Unable to sign out. Please try again.");
 			setUser(null);
+			setLinkSent(false);
 		} catch (error) {
 			setError(error instanceof Error ? error.message : "Unable to connect. Please try again.");
 		} finally {
@@ -634,31 +629,33 @@ function App() {
 				<p role="status">Checking access...</p>
 			) : (
 				<>
-					<p>
-						{rememberedEmail
-							? "Welcome back. Continue with your remembered email address."
-							: "Enter your approved email address to continue."}
-					</p>
+					<p>Enter your approved email address to receive a sign-in link.</p>
+					{linkSent && (
+						<p role="status">
+							If your email is approved, a sign-in link is on its way. Open it in the browser you
+							want to stay signed in to.
+						</p>
+					)}
 					<form onSubmit={signIn}>
-						{!rememberedEmail && (
-							<>
-								<label htmlFor="email">Email address</label>
-								<input
-									id="email"
-									name="email"
-									type="email"
-									autoComplete="email"
-									autoCapitalize="none"
-									spellCheck={false}
-									maxLength={254}
-									required
-									value={email}
-									onChange={(event) => setEmail(event.target.value)}
-									disabled={busy}
-									aria-describedby={error ? "access-error" : undefined}
-								/>
-							</>
-						)}
+						<label htmlFor="email">Email address</label>
+						<input
+							id="email"
+							name="email"
+							type="email"
+							autoComplete="email"
+							autoCapitalize="none"
+							spellCheck={false}
+							maxLength={254}
+							required
+							value={email}
+							onChange={(event) => {
+								setEmail(event.target.value);
+								setLinkSent(false);
+								setError("");
+							}}
+							disabled={busy}
+							aria-describedby={error ? "access-error" : undefined}
+						/>
 						<div ref={turnstile.containerRef} />
 						{turnstile.error ? (
 							<p role="alert">{turnstile.error}</p>
@@ -666,27 +663,8 @@ function App() {
 							!turnstile.token && !busy && <p role="status">Verifying your browser...</p>
 						)}
 						<button type="submit" disabled={busy || !turnstile.token}>
-							{busy
-								? "Checking..."
-								: rememberedEmail
-									? `Continue as ${rememberedEmail}`
-									: "Continue"}
+							{busy ? "Sending..." : linkSent ? "Send another sign-in link" : "Send sign-in link"}
 						</button>
-						{rememberedEmail && (
-							<button
-								type="button"
-								className="secondary"
-								disabled={busy}
-								onClick={() => {
-									storeRememberedEmail("");
-									setRememberedEmail("");
-									setEmail("");
-									setError("");
-								}}
-							>
-								Use a different email
-							</button>
-						)}
 					</form>
 				</>
 			)}

@@ -12,6 +12,7 @@
 		"publish": true
 	},
 	"dependencies": {
+		"better-auth": "^1.7.29",
 		"hono": "4.11.1",
 		"lucide-react": "^1.86.0",
 		"react": "19.2.1",
@@ -37,7 +38,7 @@
 	"scripts": {
 		"test": "node --test src/worker/index.test.mjs src/react-app/App.test.mjs",
 		"build": "tsc -b && vite build",
-		"cf-typegen": "wrangler types",
+		"cf-typegen": "wrangler types --env-file .dev.vars.example",
 		"check": "tsc && vite build && wrangler deploy --dry-run",
 		"deploy": "wrangler deploy",
 		"dev": "vite",

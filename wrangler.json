@@ -5,14 +5,26 @@
 	"compatibility_date": "2025-10-08",
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"logs": {
+			"invocation_logs": false
+		}
 	},
 	"upload_source_maps": true,
 	"assets": {
 		"directory": "./dist/client",
 		"not_found_handling": "single-page-application"
 	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "high-council-auth",
+			"database_id": "00a20f36-6e63-4968-bf61-bebccb1dc3bf"
+		}
+	],
 	"vars": {
-		"TURNSTILE_HOSTNAMES": "tfh.timeandtalents.org"
+		"BETTER_AUTH_URL": "https://tfh.timeandtalents.org",
+		"TURNSTILE_HOSTNAMES": "tfh.timeandtalents.org",
+		"RESEND_FROM": "tyler@timeandtalents.org"
 	}
 }

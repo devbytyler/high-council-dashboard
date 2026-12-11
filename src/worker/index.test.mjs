@@ -1,40 +1,84 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { after, before, beforeEach, test } from "node:test";
 import { Hono } from "hono";
 import { setSignedCookie } from "hono/cookie";
+import { getPlatformProxy } from "wrangler";
 import app, { clearSheetCache } from "./index.ts";
 import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 
+const origin = "https://dashboard.example";
 const env = {
 	ALLOWED_EMAILS: " member@example.com , second@example.com ",
-	SESSION_SECRET: "test-only-secret-that-is-at-least-32-characters",
+	BETTER_AUTH_SECRET: "test-only-secret-that-is-at-least-32-characters",
+	BETTER_AUTH_URL: origin,
+	RESEND_API_KEY: "test-only-resend-key",
+	RESEND_FROM: "sign-in@dashboard.example",
 	TURNSTILE_SECRET: "test-only-turnstile-secret",
 	TURNSTILE_HOSTNAMES: " dashboard.example ",
 };
-const origin = "https://dashboard.example";
 const siteverifyUrl = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const resendUrl = "https://api.resend.com/emails";
+const sessionDuration = 90 * 24 * 60 * 60;
 const tokenField = "cf-turnstile-response";
 const token = "test-turnstile-token";
 const approvedChallenge = { success: true, action: "login", hostname: "dashboard.example" };
+let platform;
+let mails;
 
-beforeEach(({ mock }) => {
-	mock.method(globalThis, "fetch", async (url) => {
-		assert.equal(url, siteverifyUrl);
-		return Response.json(approvedChallenge);
+before(async () => {
+	platform = await getPlatformProxy({ persist: false, envFiles: [".dev.vars.example"] });
+	env.AUTH_DB = platform.env.AUTH_DB;
+	const migration = await readFile(
+		new URL("../../migrations/0001_auth.sql", import.meta.url),
+		"utf8",
+	);
+	await env.AUTH_DB.batch(
+		migration
+			.split(";")
+			.map((sql) => sql.trim())
+			.filter(Boolean)
+			.map((sql) => env.AUTH_DB.prepare(sql)),
+	);
+});
+
+after(async () => platform?.dispose());
+
+beforeEach(async ({ mock }) => {
+	await env.AUTH_DB.batch(
+		["session", "account", "user", "verification", "login_limit"].map((table) =>
+			env.AUTH_DB.prepare(`DELETE FROM "${table}"`),
+		),
+	);
+	mails = [];
+	mock.method(globalThis, "fetch", async (url, options) => {
+		if (url === siteverifyUrl) return Response.json(approvedChallenge);
+		assert.equal(url, resendUrl);
+		assert.equal(options.headers.Authorization, `Bearer ${env.RESEND_API_KEY}`);
+		mails.push(JSON.parse(options.body));
+		return Response.json({ id: "fake-email" });
 	});
 });
 
 function request(
 	path,
-	{ method = "GET", cookie, body, requestOrigin = origin } = {},
+	{
+		method = "GET",
+		cookie,
+		body,
+		requestOrigin = origin,
+		ip = "192.0.2.1",
+		fromEmail = false,
+	} = {},
 	bindings = env,
 ) {
 	return app.request(
-		`${origin}${path}`,
+		new URL(path, origin),
 		{
 			method,
 			headers: {
-				Origin: requestOrigin,
+				...(fromEmail ? { "Sec-Fetch-Site": "cross-site" } : { Origin: requestOrigin }),
+				"CF-Connecting-IP": ip,
 				...(cookie ? { Cookie: cookie } : {}),
 				...(body !== undefined ? { "Content-Type": "application/json" } : {}),
 			},
@@ -44,24 +88,54 @@ function request(
 	);
 }
 
-async function login() {
-	const response = await request("/api/login", {
+function requestLink(email = " MEMBER@Example.com ", ip) {
+	return request("/api/login", {
 		method: "POST",
-		body: { email: " MEMBER@Example.com ", [tokenField]: token },
+		body: { email, [tokenField]: token },
+		ip,
 	});
-	assert.equal(response.status, 200);
-	return response.headers.get("set-cookie").split(";")[0];
 }
 
-test("approved email receives a secure session usable by protected APIs", async () => {
-	const response = await request("/api/login", {
-		method: "POST",
-		body: { email: " MEMBER@Example.com ", [tokenField]: token },
-	});
+function latestLink() {
+	return new URL(mails.at(-1).text.match(/https:\/\/\S+/)[0]);
+}
+
+function sessionCookie(response) {
+	return response.headers
+		.getSetCookie()
+		.find((value) => value.startsWith("__Secure-dashboard.session_token="));
+}
+
+async function login() {
+	assert.equal((await requestLink()).status, 200);
+	const redeemed = await request(latestLink());
+	assert.equal(redeemed.headers.get("location"), `${origin}/`);
+	return sessionCookie(redeemed).split(";")[0];
+}
+
+test("requesting a sign-in link does not start a session; redeeming it does", async () => {
+	const response = await requestLink();
 	assert.equal(response.status, 200);
-	assert.deepEqual(await response.json(), { email: "member@example.com" });
-	const setCookie = response.headers.get("set-cookie");
-	for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Max-Age=86400"]) {
+	assert.deepEqual(await response.json(), { success: true });
+	assert.equal(response.headers.get("set-cookie"), null);
+	assert.equal((await request("/api/session")).status, 401);
+	assert.equal(mails[0].to, "member@example.com");
+	assert.equal(mails[0].from, env.RESEND_FROM);
+
+	const link = latestLink();
+	assert.equal(link.origin, origin);
+	const stored = await env.AUTH_DB.prepare("SELECT identifier FROM verification").first(
+		"identifier",
+	);
+	assert.ok(!stored.includes(link.searchParams.get("token")));
+	link.searchParams.set("callbackURL", "https://other.example");
+	assert.equal((await request(link, { method: "HEAD" })).status, 405);
+	const redeemed = await request(link, { fromEmail: true });
+	assert.equal(redeemed.headers.get("location"), `${origin}/`);
+	assert.equal(redeemed.headers.get("cache-control"), "no-store");
+	assert.equal(redeemed.headers.get("referrer-policy"), "no-referrer");
+	const setCookie = sessionCookie(redeemed);
+	for (const attribute of ["HttpOnly", "Secure", "SameSite=Lax", `Max-Age=${sessionDuration}`]) {
 		assert.ok(setCookie.includes(attribute));
 	}
 	const cookie = setCookie.split(";")[0];
@@ -69,23 +143,36 @@ test("approved email receives a secure session usable by protected APIs", async 
 	assert.deepEqual(await session.json(), { email: "member@example.com" });
 	assert.equal(session.headers.get("cache-control"), "no-store");
 	assert.equal((await request("/api/", { cookie })).status, 200);
+	assert.equal((await request("/api/dashboard/kpis")).status, 401);
 });
 
-test("unapproved and malformed emails are rejected without issuing cookies", async () => {
+test("unapproved addresses get the same acknowledgment without sending a link", async () => {
 	for (const [email, status] of [
-		["stranger@example.com", 403],
-		["member@example.com.evil", 403],
+		["stranger@example.com", 200],
+		["member@example.com.evil", 200],
 		["invalid", 400],
 		["", 400],
 		[null, 400],
 	]) {
-		const response = await request("/api/login", {
-			method: "POST",
-			body: { email, [tokenField]: token },
-		});
+		const response = await requestLink(email);
 		assert.equal(response.status, status);
 		assert.equal(response.headers.get("set-cookie"), null);
+		if (status === 200) assert.deepEqual(await response.json(), { success: true });
 	}
+	assert.equal(mails.length, 0);
+	assert.equal(
+		await env.AUTH_DB.prepare("SELECT count(*) AS total FROM verification").first("total"),
+		0,
+	);
+	assert.equal(
+		(
+			await request("/api/auth/sign-in/magic-link", {
+				method: "POST",
+				body: { email: "stranger@example.com" },
+			})
+		).status,
+		404,
+	);
 	const malformed = await app.request(
 		`${origin}/api/login`,
 		{
@@ -96,6 +183,39 @@ test("unapproved and malformed emails are rejected without issuing cookies", asy
 		env,
 	);
 	assert.equal(malformed.status, 400);
+});
+
+test("D1 throttles excessive sends by address and excessive requests by client IP", async ({
+	mock,
+}) => {
+	const now = Date.now();
+	mock.method(Date, "now", () => now);
+	for (let i = 0; i < 4; i++) {
+		assert.equal((await requestLink("member@example.com", `192.0.2.${i + 1}`)).status, 200);
+	}
+	assert.equal(mails.length, 3);
+
+	for (let i = 0; i < 19; i++) {
+		assert.equal((await requestLink("stranger@example.com")).status, 200);
+	}
+	const throttled = await requestLink("second@example.com");
+	assert.equal(throttled.status, 429);
+	assert.ok(Number(throttled.headers.get("retry-after")) > 0);
+	assert.equal(mails.length, 3);
+
+	Date.now.mock.mockImplementation(() => now + 15 * 60_000);
+	assert.equal((await requestLink("member@example.com")).status, 200);
+	assert.equal(mails.length, 4);
+});
+
+test("a Resend failure returns an actionable error without marking the email sent", async () => {
+	globalThis.fetch.mock.mockImplementation(async (url) =>
+		url === siteverifyUrl ? Response.json(approvedChallenge) : new Response(null, { status: 403 }),
+	);
+	const response = await requestLink();
+	assert.equal(response.status, 503);
+	assert.match((await response.json()).error, /Unable to send a sign-in link/);
+	assert.equal(response.headers.get("set-cookie"), null);
 });
 
 test("login rejects missing or oversized tokens and missing Turnstile configuration", async () => {
@@ -151,7 +271,7 @@ test("missing, forged and revoked sessions cannot access protected routes", asyn
 	assert.equal(
 		(
 			await request("/api/session", {
-				cookie: cookie.replace("dashboard_session=", "dashboard_session=x"),
+				cookie: cookie.replace("session_token=", "session_token=x"),
 			})
 		).status,
 		401,
@@ -176,7 +296,7 @@ test("missing, forged and revoked sessions cannot access protected routes", asyn
 				{ cookie },
 				{
 					...env,
-					SESSION_SECRET: `${env.SESSION_SECRET}-rotated`,
+					BETTER_AUTH_SECRET: `${env.BETTER_AUTH_SECRET}-rotated`,
 				},
 			)
 		).status,
@@ -184,27 +304,73 @@ test("missing, forged and revoked sessions cannot access protected routes", asyn
 	);
 });
 
-test("expired and malformed signed sessions are rejected server-side", async () => {
-	for (const value of [
-		JSON.stringify({ email: "member@example.com", expiresAt: Date.now() - 1000 }),
-		JSON.stringify({ email: "member@example.com" }),
-		"invalid-json",
-	]) {
-		const signer = new Hono();
-		signer.get("/", async (c) => {
-			await setSignedCookie(c, "dashboard_session", value, env.SESSION_SECRET);
-			return c.text("");
-		});
-		const signed = await signer.request(origin);
-		const cookie = signed.headers.get("set-cookie").split(";")[0];
-		assert.equal((await request("/api/session", { cookie })).status, 401);
-	}
+test("a valid legacy signed cookie cannot access the dashboard", async () => {
+	const signer = new Hono();
+	signer.get("/", async (c) => {
+		await setSignedCookie(
+			c,
+			"dashboard_session",
+			JSON.stringify({ email: "member@example.com", expiresAt: Date.now() + 10_000 }),
+			env.BETTER_AUTH_SECRET,
+		);
+		return c.text("");
+	});
+	const cookie = (await signer.request(origin)).headers.get("set-cookie").split(";")[0];
+	assert.equal((await request("/api/session", { cookie })).status, 401);
+});
+
+test("magic links are single-use under concurrent redemption and expire", async () => {
+	await requestLink();
+	const link = latestLink();
+	const outcomes = await Promise.all([request(link), request(link)]);
+	assert.equal(outcomes.filter((response) => sessionCookie(response)).length, 1);
+	assert.equal(
+		outcomes.filter((response) => response.headers.get("location")?.includes("INVALID_TOKEN"))
+			.length,
+		1,
+	);
+	assert.equal(sessionCookie(await request(link)), undefined);
+
+	await requestLink();
+	await env.AUTH_DB.prepare("UPDATE verification SET expiresAt = ?")
+		.bind(new Date(Date.now() - 1_000).toISOString())
+		.run();
+	const expired = await request(latestLink());
+	assert.match(expired.headers.get("location"), /INVALID_TOKEN/);
+	assert.equal(sessionCookie(expired), undefined);
+});
+
+test("removing an address after link delivery prevents a session from being issued", async () => {
+	await requestLink();
+	const revoked = await request(latestLink(), {}, { ...env, ALLOWED_EMAILS: "second@example.com" });
+	assert.match(revoked.headers.get("location"), /[?&]error=/);
+	assert.equal(sessionCookie(revoked), undefined);
+	assert.equal(
+		await env.AUTH_DB.prepare("SELECT count(*) AS total FROM session").first("total"),
+		0,
+	);
+});
+
+test("persistent sessions renew after use and stop working past their inactivity deadline", async () => {
+	const cookie = await login();
+	const earlierExpiry = new Date(Date.now() + (sessionDuration - 3_600) * 1_000).toISOString();
+	await env.AUTH_DB.prepare("UPDATE session SET expiresAt = ?").bind(earlierExpiry).run();
+	const renewed = await request("/api/session", { cookie });
+	assert.equal(renewed.status, 200);
+	assert.match(sessionCookie(renewed), new RegExp(`Max-Age=${sessionDuration}`));
+	const newExpiry = await env.AUTH_DB.prepare("SELECT expiresAt FROM session").first("expiresAt");
+	assert.ok(Date.parse(newExpiry) > Date.parse(earlierExpiry));
+
+	await env.AUTH_DB.prepare("UPDATE session SET expiresAt = ?")
+		.bind(new Date(Date.now() - 1_000).toISOString())
+		.run();
+	assert.equal((await request("/api/session", { cookie })).status, 401);
 });
 
 test("configuration fails closed and cross-origin state changes are denied", async () => {
 	for (const bindings of [
 		{},
-		{ ...env, SESSION_SECRET: "short" },
+		{ ...env, BETTER_AUTH_SECRET: "short" },
 		{ ...env, ALLOWED_EMAILS: "" },
 	]) {
 		assert.equal((await request("/api/", {}, bindings)).status, 503);
@@ -223,11 +389,12 @@ test("configuration fails closed and cross-origin state changes are denied", asy
 	}
 });
 
-test("logout clears the browser session cookie", async () => {
+test("logout clears the browser session cookie and revokes it in D1", async () => {
 	const cookie = await login();
 	const response = await request("/api/logout", { method: "POST", cookie });
 	assert.equal(response.status, 200);
-	assert.match(response.headers.get("set-cookie"), /dashboard_session=;.*Max-Age=0/);
+	assert.match(sessionCookie(response), /session_token=;.*Max-Age=0/);
+	assert.equal((await request("/api/session", { cookie })).status, 401);
 });
 
 test("dashboard KPIs require authentication and support stake and ward filtering", async () => {

@@ -610,11 +610,6 @@ button {
 	overflow-wrap: anywhere;
 }
 
-button.secondary {
-	background: #fff;
-	color: #243d64;
-}
-
 button:disabled,
 input:disabled {
 	opacity: 0.65;

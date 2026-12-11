@@ -26,6 +26,13 @@ const approvedChallenge = { success: true, action: "login", hostname: "dashboard
 let platform;
 let mails;
 
+test("Cloudflare routes API navigations through the Worker before the SPA fallback", async () => {
+	const config = JSON.parse(
+		await readFile(new URL("../../wrangler.json", import.meta.url), "utf8"),
+	);
+	assert.ok(config.assets.run_worker_first?.includes("/api/*"));
+});
+
 before(async () => {
 	platform = await getPlatformProxy({ persist: false, envFiles: [".dev.vars.example"] });
 	env.AUTH_DB = platform.env.AUTH_DB;

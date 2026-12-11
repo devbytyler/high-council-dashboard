@@ -22,11 +22,18 @@ let sessionStatus;
 let kpiStatus;
 let widgetOptions;
 let resetWidgets;
+let aggregateOnly;
 
 const sampleKpis = {
 	scope: "Stake",
 	selectedWard: null,
 	wards: ["1st", "2nd"],
+	units: [
+		{ id: 1, name: "Stake" },
+		{ id: 2, name: "1st" },
+		{ id: 3, name: "2nd" },
+	],
+	selectedUnit: 1,
 	totalPeople: 53,
 	pde: {
 		complete: 17,
@@ -87,6 +94,12 @@ const wardKpisByWard = {
 		scope: "1st Ward",
 		selectedWard: "1st",
 		wards: ["1st", "2nd"],
+		units: [
+			{ id: 1, name: "Stake" },
+			{ id: 2, name: "1st" },
+			{ id: 3, name: "2nd" },
+		],
+		selectedUnit: 2,
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
@@ -109,6 +122,12 @@ const wardKpisByWard = {
 		scope: "2nd Ward",
 		selectedWard: "2nd",
 		wards: ["1st", "2nd"],
+		units: [
+			{ id: 1, name: "Stake" },
+			{ id: 2, name: "1st" },
+			{ id: 3, name: "2nd" },
+		],
+		selectedUnit: 3,
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
@@ -147,6 +166,7 @@ beforeEach(() => {
 	kpiStatus = 200;
 	widgetOptions = undefined;
 	resetWidgets = [];
+	aggregateOnly = false;
 	window.turnstile = {
 		render(_container, options) {
 			widgetOptions = options;
@@ -161,8 +181,13 @@ beforeEach(() => {
 		requests.push({ path, options });
 		if (path.startsWith("/api/dashboard/kpis")) {
 			const url = new URL(path, "https://dashboard.example");
-			const ward = url.searchParams.get("ward");
-			const payload = ward ? wardKpisByWard[ward] : sampleKpis;
+			const unit = url.searchParams.get("unit");
+			let payload =
+				unit === "2" ? wardKpisByWard["1st"] : unit === "3" ? wardKpisByWard["2nd"] : sampleKpis;
+			if (aggregateOnly && !unit) {
+				const { people: _people, ...summary } = sampleKpis;
+				payload = { ...summary, wards: ["1st"], units: sampleKpis.units.slice(0, 2) };
+			}
 			return Response.json(kpiStatus === 200 ? payload : { error: "Unable to load metrics." }, {
 				status: kpiStatus,
 			});
@@ -446,13 +471,13 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 
 	const select = document.querySelector("#ward-filter");
 	const options = [...select.querySelectorAll("option")].map((o) => o.textContent);
-	assert.deepEqual(options, ["Stake", "1st Ward", "2nd Ward"]);
+	assert.deepEqual(options, ["Stake", "1st", "2nd"]);
 
 	await act(async () => {
-		select.value = "2nd";
+		select.value = "3";
 		select.dispatchEvent(new window.Event("change", { bubbles: true }));
 	});
-	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?ward=2nd"));
+	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?unit=3"));
 	const secondWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(secondWardCards[0], /Total People10/);
 	assert.match(secondWardCards[2], /Temple Complete %66\.7%/);
@@ -462,11 +487,29 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	);
 
 	await act(async () => {
-		select.value = "1st";
+		select.value = "2";
 		select.dispatchEvent(new window.Event("change", { bubbles: true }));
 	});
 	const firstWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(firstWardCards[2], /Temple Complete %N\/A/);
+});
+
+test("ancestor-only views show totals without a people list or inaccessible units", async () => {
+	sessionStatus = 200;
+	aggregateOnly = true;
+	await render();
+	assert.match(document.body.textContent, /Only aggregate totals are available/);
+	assert.equal(document.querySelector(".people-section"), null);
+	assert.deepEqual(
+		[...document.querySelectorAll("#ward-filter option")].map((option) => option.textContent),
+		["Stake", "1st"],
+	);
+	await act(async () => {
+		const select = document.querySelector("#ward-filter");
+		select.value = "2";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.equal(document.querySelectorAll(".people-item").length, 1);
 });
 
 test("KPI fetch failure displays an error alert", async () => {

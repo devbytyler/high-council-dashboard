@@ -31,6 +31,8 @@ type StakeKpis = {
 	scope: string;
 	selectedWard: string | null;
 	wards: string[];
+	units: { id: number; name: string }[];
+	selectedUnit: number;
 	totalPeople: number;
 	pde: {
 		complete: number;
@@ -46,7 +48,7 @@ type StakeKpis = {
 		planned: number;
 		notYetEligible: number;
 	};
-	people: PersonSummary[];
+	people?: PersonSummary[];
 };
 
 function readLinkError() {
@@ -74,7 +76,9 @@ async function readKpis(response: Response): Promise<StakeKpis> {
 	if (
 		typeof data.totalPeople !== "number" ||
 		!Array.isArray(data.wards) ||
-		!Array.isArray(data.people) ||
+		!Array.isArray(data.units) ||
+		typeof data.selectedUnit !== "number" ||
+		(data.people !== undefined && !Array.isArray(data.people)) ||
 		typeof data.pde?.percent !== "number" ||
 		typeof data.temple?.percent !== "number"
 	) {
@@ -166,7 +170,7 @@ function App() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(readLinkError);
 	const [kpis, setKpis] = useState<StakeKpis | null>(null);
-	const [selectedWard, setSelectedWard] = useState("");
+	const [selectedUnit, setSelectedUnit] = useState("");
 	const [recentConvertOnly, setRecentConvertOnly] = useState(false);
 	const [templeEligibleOnly, setTempleEligibleOnly] = useState(false);
 	const [openConvertTooltipId, setOpenConvertTooltipId] = useState<string | null>(null);
@@ -239,7 +243,7 @@ function App() {
 		if (!user) {
 			// oxlint-disable-next-line react/set-state-in-effect -- Reset dashboard state when no user is signed in.
 			setKpis(null);
-			setSelectedWard("");
+			setSelectedUnit("");
 			setRecentConvertOnly(false);
 			setTempleEligibleOnly(false);
 			setKpiError("");
@@ -247,8 +251,8 @@ function App() {
 			return;
 		}
 		const controller = new AbortController();
-		const url = selectedWard
-			? `/api/dashboard/kpis?ward=${encodeURIComponent(selectedWard)}`
+		const url = selectedUnit
+			? `/api/dashboard/kpis?unit=${encodeURIComponent(selectedUnit)}`
 			: "/api/dashboard/kpis";
 		setLoadingKpis(true);
 		setKpiError("");
@@ -270,7 +274,7 @@ function App() {
 				if (!controller.signal.aborted) setLoadingKpis(false);
 			});
 		return () => controller.abort();
-	}, [user, selectedWard]);
+	}, [user, selectedUnit]);
 
 	async function signIn(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -328,16 +332,16 @@ function App() {
 						<div className="filter-select-wrap">
 							<select
 								id="ward-filter"
-								aria-label="Filter by ward"
+								aria-label="Filter by unit"
 								className="filter-select"
-								value={selectedWard}
-								onChange={(event) => setSelectedWard(event.target.value)}
+								value={selectedUnit || String(kpis?.selectedUnit ?? "")}
+								onChange={(event) => setSelectedUnit(event.target.value)}
 								disabled={loadingKpis && !kpis}
 							>
-								<option value="">Stake</option>
-								{(kpis?.wards ?? []).map((ward) => (
-									<option key={ward} value={ward}>
-										{ward} Ward
+								{!kpis && <option value="">Loading units...</option>}
+								{(kpis?.units ?? []).map((unit) => (
+									<option key={unit.id} value={unit.id}>
+										{unit.name}
 									</option>
 								))}
 							</select>
@@ -454,7 +458,11 @@ function App() {
 					</section>
 				) : null}
 
-				{!kpiError && kpis
+				{!kpiError && kpis && !kpis.people && (
+					<p>Only aggregate totals are available for this unit.</p>
+				)}
+
+				{!kpiError && kpis?.people
 					? (() => {
 							const visiblePeople = kpis.people.filter(
 								(person) =>

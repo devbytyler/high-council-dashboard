@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { createAuth, normalizeEmail } from "../lib/auth.ts";
-import { computeStakeKpis, listWards, parseTempleFocusCsv } from "./dashboard.ts";
+import { isDescendant, isValidEmail, loadAccess } from "./access.ts";
+import type { Access } from "./access.ts";
+import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 import { templeFocusCsv } from "./templeFocusCsv.ts";
 
 type Bindings = {
 	AUTH_DB: D1Database;
-	ALLOWED_EMAILS?: string;
 	BETTER_AUTH_SECRET?: string;
 	BETTER_AUTH_URL?: string;
 	GOOGLE_SHEET_CSV_URL?: string;
@@ -60,7 +61,7 @@ const app = new Hono<{
 	Bindings: Bindings;
 	Variables: {
 		auth: ReturnType<typeof createAuth>;
-		allowedEmails: ReadonlySet<string>;
+		access: Access;
 		email: string;
 	};
 }>();
@@ -72,12 +73,9 @@ app.use("/api/*", async (c, next) => {
 });
 
 app.use("/api/*", async (c, next) => {
-	const allowedEmails = new Set(
-		c.env.ALLOWED_EMAILS?.split(",").map(normalizeEmail).filter(Boolean),
-	);
 	const secret = c.env.BETTER_AUTH_SECRET?.trim();
 	const origin = c.env.BETTER_AUTH_URL?.trim();
-	if (!allowedEmails.size || !secret || secret.length < 32 || !origin || !c.env.AUTH_DB) {
+	if (!secret || secret.length < 32 || !origin || !c.env.AUTH_DB) {
 		return c.json({ error: "Access is not configured. Contact the administrator." }, 503);
 	}
 	if (
@@ -86,14 +84,12 @@ app.use("/api/*", async (c, next) => {
 	) {
 		return c.json({ error: "Request not permitted." }, 403);
 	}
-	c.set("allowedEmails", allowedEmails);
 	c.set(
 		"auth",
 		createAuth({
 			db: c.env.AUTH_DB,
 			origin,
 			secret,
-			allowedEmails,
 			resendKey: c.env.RESEND_API_KEY?.trim(),
 			resendFrom: c.env.RESEND_FROM?.trim(),
 		}),
@@ -162,12 +158,12 @@ app.post("/api/login", async (c) => {
 	} catch {
 		return c.json({ error: "Provide a valid email address." }, 400);
 	}
-	const email = normalizeEmail(
+	const inputEmail =
 		typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
-			? body.email
-			: "",
-	);
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+			? body.email.trim()
+			: "";
+	const email = normalizeEmail(inputEmail);
+	if (!isValidEmail(inputEmail) || !isValidEmail(email)) {
 		return c.json({ error: "Provide a valid email address." }, 400);
 	}
 	const secret = c.env.TURNSTILE_SECRET?.trim();
@@ -214,10 +210,8 @@ app.post("/api/login", async (c) => {
 			c.header("Retry-After", String(retryAfter));
 			return c.json({ error: "Too many sign-in requests. Please try again later." }, 429);
 		}
-		if (
-			!c.get("allowedEmails").has(email) ||
-			!(await takeSendSlot(db, `email:${email}`, bucket, 3))
-		) {
+		const access = await loadAccess(db, email);
+		if (!access.readable.size || !(await takeSendSlot(db, `email:${email}`, bucket, 3))) {
 			return c.json(LOGIN_ACKNOWLEDGMENT);
 		}
 		await c.get("auth").api.signInMagicLink({
@@ -278,12 +272,14 @@ app.use("/api/*", async (c, next) => {
 			headers: c.req.raw.headers,
 			returnHeaders: true,
 		});
-		if (
-			session?.user.emailVerified &&
-			c.get("allowedEmails").has(normalizeEmail(session.user.email))
-		) {
+		if (session?.user.emailVerified && isValidEmail(session.user.email.trim())) {
+			const access = await loadAccess(c.env.AUTH_DB, normalizeEmail(session.user.email));
+			if (!access.readable.size) {
+				return c.json({ error: "Sign in with an approved email address to continue." }, 401);
+			}
 			for (const cookie of headers.getSetCookie()) c.header("Set-Cookie", cookie, { append: true });
 			c.set("email", session.user.email);
+			c.set("access", access);
 		} else {
 			return c.json({ error: "Sign in with an approved email address to continue." }, 401);
 		}
@@ -303,12 +299,52 @@ app.get("/api/dashboard/kpis", async (c) => {
 	} catch {
 		return c.json({ error: "Unable to load data from Google Sheets." }, 502);
 	}
-	const records = parseTempleFocusCsv(csvText);
-	const ward = c.req.query("ward")?.trim();
-	if (ward && !listWards(records).includes(ward)) {
-		return c.json({ error: "Unknown ward." }, 400);
+	try {
+		const access = c.get("access");
+		const byId = new Map(access.units.map((unit) => [unit.id, unit]));
+		const leafByName = new Map(access.leaves.map((unit) => [unit.name, unit]));
+		const records = parseTempleFocusCsv(csvText);
+		if (records.some((record) => !leafByName.has(record.ward))) {
+			throw new Error("Spreadsheet contains an unmapped ward.");
+		}
+		const unitParam = c.req.query("unit");
+		const wardParam = c.req.query("ward");
+		const selected = unitParam
+			? access.units.find((unit) => String(unit.id) === unitParam)
+			: wardParam
+				? leafByName.get(wardParam.trim())
+				: access.root;
+		if (!selected || !access.visible.has(selected.id)) {
+			return c.json({ error: "Unknown or inaccessible unit." }, 400);
+		}
+		const selectedRecords = records.filter((record) =>
+			isDescendant(leafByName.get(record.ward)!, selected.id, byId),
+		);
+		const kpis = computeStakeKpis(selectedRecords);
+		const units = access.units
+			.filter((unit) => access.visible.has(unit.id))
+			.map((unit) => ({ id: unit.id, name: unit.name }));
+		const wards = access.leaves
+			.filter((unit) => access.readable.has(unit.id))
+			.map((unit) => unit.name)
+			.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+		const { people, ...summary } = kpis;
+		return c.json({
+			...summary,
+			scope: selected.name,
+			selectedWard: access.leaves.includes(selected) ? selected.name : null,
+			wards,
+			units,
+			selectedUnit: selected.id,
+			...(access.readable.has(selected.id) ? { people } : {}),
+		});
+	} catch {
+		console.error("Dashboard unit or spreadsheet configuration is invalid.");
+		return c.json(
+			{ error: "Dashboard data is not configured correctly. Contact the administrator." },
+			503,
+		);
 	}
-	return c.json(computeStakeKpis(records, ward || undefined));
 });
 app.get("/api/", (c) => c.json({ name: "Temple and Family History Dashboard" }));
 

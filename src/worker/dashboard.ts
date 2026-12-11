@@ -102,7 +102,8 @@ export function parseTempleFocusCsv(csvText: string): PersonRecord[] {
 		const ward = (cols[0] ?? "").trim();
 		const name = (cols[1] ?? "").trim();
 		// Skip blank lines and spreadsheet summary/footer rows without a person name.
-		if (!ward || !name) continue;
+		if (!name) continue;
+		if (!ward) throw new Error("A person is missing a ward.");
 
 		const rawAge = (cols[2] ?? "").trim();
 		const parsedAge = rawAge ? Number(rawAge) : Number.NaN;
@@ -131,7 +132,7 @@ function roundPercent(numerator: number, denominator: number): number {
 	return Math.round((numerator / denominator) * 10000) / 100;
 }
 
-export function listWards(records: PersonRecord[]): string[] {
+function listWards(records: PersonRecord[]): string[] {
 	return [...new Set(records.map((record) => record.ward))].sort((a, b) =>
 		a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
 	);

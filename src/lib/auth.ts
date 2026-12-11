@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { magicLink } from "better-auth/plugins";
+import { isValidEmail, loadAccess } from "../worker/access.ts";
 
 const DAY = 24 * 60 * 60;
 const RESEND_URL = "https://api.resend.com/emails";
@@ -12,7 +13,6 @@ export function createAuth(options: {
 	db: D1Database;
 	secret: string;
 	origin: string;
-	allowedEmails: ReadonlySet<string>;
 	resendKey?: string;
 	resendFrom?: string;
 }) {
@@ -35,7 +35,9 @@ export function createAuth(options: {
 				create: {
 					before: async (session, context) => {
 						const user = await context?.context.internalAdapter.findUserById(session.userId);
-						return !!user?.emailVerified && options.allowedEmails.has(normalizeEmail(user.email));
+						if (!user?.emailVerified || !isValidEmail(user.email.trim())) return false;
+						const access = await loadAccess(options.db, normalizeEmail(user.email));
+						return access.readable.size > 0;
 					},
 				},
 			},

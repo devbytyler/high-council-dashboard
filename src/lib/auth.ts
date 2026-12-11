@@ -54,8 +54,8 @@ export function createAuth(options: {
 						body: JSON.stringify({
 							from: options.resendFrom,
 							to: email,
-							subject: "Sign in to the dashboard",
-							text: `Open this one-time link in the browser you want to stay signed in to:\n\n${url}\n\nThe link expires in five minutes. If you did not request it, ignore this email.`,
+							subject: "Sign in to the Temple and Family History dashboard",
+							text: `Open this one-time link to sign in:\n\n${url}\n\nThe link expires in five minutes. If you did not request it, ignore this email.`,
 						}),
 					});
 					if (!response.ok) {

@@ -305,6 +305,7 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 1);
 	assert.ok(document.querySelector(".user-menu svg.user-avatar"));
 	assert.equal(document.querySelector(".user-menu-trigger").textContent, "");
+	assert.equal(document.querySelector(".header-action-btn"), null);
 	assert.equal(document.querySelector("[role='menu']"), null);
 	await act(async () => document.querySelector(".user-menu-trigger").click());
 	assert.ok(document.querySelector("[role='menu']"));

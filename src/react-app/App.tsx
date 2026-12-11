@@ -6,7 +6,6 @@ import {
 	Check,
 	ChevronDown,
 	CircleUserRound,
-	Download,
 	Hourglass,
 	LogOut,
 	PersonSwimming,
@@ -344,11 +343,6 @@ function App() {
 							</select>
 							<ChevronDown className="filter-select-icon" size={16} aria-hidden="true" />
 						</div>
-
-						<button type="button" className="header-action-btn">
-							<Download size={15} aria-hidden="true" />
-							<span>Export</span>
-						</button>
 
 						<div className="user-menu" ref={userMenuRef}>
 							<button

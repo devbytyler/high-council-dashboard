@@ -58,9 +58,11 @@ For local development, use `.dev.vars.example` as a reference for your ignored
 `.dev.vars`. Set a fresh `BETTER_AUTH_SECRET` (generate with
 `openssl rand -hex 32`), `RESEND_API_KEY`, and `TURNSTILE_SECRET`. Set
 `BETTER_AUTH_URL` to the exact origin you open in the browser (for example
-`http://localhost:5173`, without a trailing slash). Include that hostname in
-`TURNSTILE_HOSTNAMES` and in the widget configuration. Then apply the local D1
-migrations, provision access as described below, and start Vite:
+`http://localhost:5173`, without a trailing slash). Local HTTP requests may use
+any port on that same loopback hostname, including the port Vite selects if its
+default is occupied. Include the hostname in `TURNSTILE_HOSTNAMES` and in the
+widget configuration. Then apply the local D1 migrations, provision access as
+described below, and start Vite:
 
 ```bash
 pnpm exec wrangler d1 migrations apply AUTH_DB --local
@@ -158,10 +160,10 @@ pnpm install
 Start the development server with:
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
-Your application will be available at [http://localhost:5173](http://localhost:5173).
+Open the local URL printed by Vite.
 
 ### Validation
 

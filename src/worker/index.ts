@@ -74,12 +74,25 @@ app.use("/api/*", async (c, next) => {
 
 app.use("/api/*", async (c, next) => {
 	const secret = c.env.BETTER_AUTH_SECRET?.trim();
-	const origin = c.env.BETTER_AUTH_URL?.trim();
+	let origin = c.env.BETTER_AUTH_URL?.trim();
 	if (!secret || secret.length < 32 || !origin || !c.env.AUTH_DB) {
 		return c.json({ error: "Access is not configured. Contact the administrator." }, 503);
 	}
+	const requestUrl = new URL(c.req.url);
+	if (requestUrl.origin !== origin && URL.canParse(origin)) {
+		const configuredUrl = new URL(origin);
+		if (
+			configuredUrl.origin === origin &&
+			configuredUrl.protocol === "http:" &&
+			requestUrl.protocol === "http:" &&
+			["localhost", "127.0.0.1", "[::1]"].includes(configuredUrl.hostname) &&
+			requestUrl.hostname === configuredUrl.hostname
+		) {
+			origin = requestUrl.origin;
+		}
+	}
 	if (
-		new URL(c.req.url).origin !== origin ||
+		requestUrl.origin !== origin ||
 		(c.req.method !== "GET" && c.req.header("Origin") !== origin)
 	) {
 		return c.json({ error: "Request not permitted." }, 403);

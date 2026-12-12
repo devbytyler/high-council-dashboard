@@ -469,6 +469,13 @@
 	color: #607086;
 }
 
+.access-message {
+	margin: 0;
+	padding: 2rem 1rem;
+	color: #607086;
+	text-align: center;
+}
+
 @media (max-width: 720px) {
 	#root {
 		padding: 1rem;

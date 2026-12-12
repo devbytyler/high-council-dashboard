@@ -589,7 +589,10 @@ test("ancestor-only views show totals without a people list or inaccessible unit
 	sessionStatus = 200;
 	aggregateOnly = true;
 	await render();
-	assert.match(document.body.textContent, /Only aggregate totals are available/);
+	assert.equal(
+		document.querySelector(".access-message").textContent,
+		"You do not have access to the full details of Stake.",
+	);
 	assert.equal(document.querySelector(".people-section"), null);
 	assert.deepEqual(
 		[...document.querySelectorAll("#ward-filter option")].map((option) => option.textContent),
@@ -601,6 +604,7 @@ test("ancestor-only views show totals without a people list or inaccessible unit
 		select.dispatchEvent(new window.Event("change", { bubbles: true }));
 	});
 	assert.equal(document.querySelectorAll(".people-item").length, 1);
+	assert.equal(document.querySelector(".access-message"), null);
 });
 
 test("KPI fetch failure displays an error alert", async () => {

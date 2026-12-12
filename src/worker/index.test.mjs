@@ -5,10 +5,12 @@ import { setSignedCookie } from "hono/cookie";
 import { clearSheetCache } from "./index.ts";
 import { computeStakeKpis, parseTempleFocusCsv } from "./dashboard.ts";
 import {
+	app,
 	approvedChallenge,
 	env,
 	latestLink,
 	login,
+	mails,
 	origin,
 	request,
 	requestLink,
@@ -190,6 +192,61 @@ test("configuration fails closed and cross-origin state changes are denied", asy
 			403,
 		);
 	}
+});
+
+test("local sign-in follows the actual port without accepting other origins", async () => {
+	const localOrigin = "http://localhost:5174";
+	const localEnv = {
+		...env,
+		BETTER_AUTH_URL: "http://localhost:5173",
+		TURNSTILE_HOSTNAMES: "localhost",
+	};
+	globalThis.fetch.mock.mockImplementation(async (url, options) => {
+		if (url === siteverifyUrl) {
+			return Response.json({ ...approvedChallenge, hostname: "localhost" });
+		}
+		mails.push(JSON.parse(options.body));
+		return Response.json({ id: "fake-email" });
+	});
+
+	assert.equal((await app.request(`${localOrigin}/api/session`, {}, localEnv)).status, 401);
+	const loginResponse = await app.request(
+		`${localOrigin}/api/login`,
+		{
+			method: "POST",
+			headers: { Origin: localOrigin, "Content-Type": "application/json" },
+			body: JSON.stringify({ email: "member@example.com", [tokenField]: token }),
+		},
+		localEnv,
+	);
+	assert.equal(loginResponse.status, 200);
+	const link = new URL(mails[0].text.match(/http:\/\/\S+/)[0]);
+	assert.equal(link.origin, localOrigin);
+	const redeemed = await app.request(link, {}, localEnv);
+	assert.equal(redeemed.status, 302);
+	assert.equal(redeemed.headers.get("location"), `${localOrigin}/`);
+	const cookie = redeemed.headers.getSetCookie().find((value) => value.includes("session_token="));
+	assert.ok(cookie);
+	assert.equal(
+		(await app.request(`${localOrigin}/api/session`, { headers: { Cookie: cookie } }, localEnv))
+			.status,
+		200,
+	);
+
+	for (const url of ["http://127.0.0.1:5174", "https://localhost:5174", "http://evil.example"]) {
+		assert.equal((await app.request(`${url}/api/session`, {}, localEnv)).status, 403);
+	}
+	assert.equal(
+		(
+			await app.request(
+				`${localOrigin}/api/logout`,
+				{ method: "POST", headers: { Origin: "http://localhost:5173" } },
+				localEnv,
+			)
+		).status,
+		403,
+	);
+	assert.equal((await app.request(`${localOrigin}/api/session`, {}, env)).status, 403);
 });
 
 test("logout clears the browser session cookie and revokes it in D1", async () => {

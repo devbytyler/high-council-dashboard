@@ -486,7 +486,11 @@ function App() {
 					!kpiError &&
 					kpis &&
 					String(kpis.selectedUnit) === activeUnit &&
-					!kpis.people && <p>Only aggregate totals are available for this unit.</p>}
+					!kpis.people && (
+						<p className="access-message">
+							You do not have access to the full details of {kpis.scope}.
+						</p>
+					)}
 
 				{!loadingKpis &&
 				!kpiError &&

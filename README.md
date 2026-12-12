@@ -114,6 +114,9 @@ management rights for that subtree. Assignment management is currently done
 through trusted SQL operators, not the application. Multiple assignments
 combine. Deleting the last assignment revokes access. A user can also view
 aggregate totals for ancestors without seeing sibling people or unit options.
+The read-only Unit Info panel shows the calling and email for assignments directly
+in the selected unit, only when the user has full access to that unit.
+It does not include assignments from child units.
 The dashboard opens the user's assigned unit automatically when there is one;
 users assigned to multiple units choose one before dashboard data is loaded.
 Callings are shared across units, so changing a calling's permissions affects

@@ -50,11 +50,16 @@ const sampleKpis = {
 		planned: 1,
 		notYetEligible: 45,
 	},
+	assignments: [
+		{ calling: "Consultant", email: "leader@example.com" },
+		{ calling: "President", email: "leader@example.com" },
+		{ calling: "Consultant", email: "second@example.com" },
+	],
 	people: [
 		{
 			id: "1st-0",
 			name: "Carter, Melody",
-			ward: "1st",
+			ward: "1st Ward",
 			convert: false,
 			baptismDate: "",
 			pdeComplete: false,
@@ -104,6 +109,7 @@ const wardKpisByWard = {
 		totalPeople: 5,
 		pde: { complete: 1, total: 5, percent: 20, planned: 0, deferred: 0 },
 		temple: { complete: 0, eligible: 0, percent: 0, planned: 0, notYetEligible: 5 },
+		assignments: [{ calling: "Consultant", email: "ward@example.com" }],
 		people: [
 			{
 				id: "1st-0",
@@ -132,6 +138,7 @@ const wardKpisByWard = {
 		totalPeople: 10,
 		pde: { complete: 3, total: 10, percent: 30, planned: 0, deferred: 0 },
 		temple: { complete: 2, eligible: 3, percent: 66.67, planned: 0, notYetEligible: 7 },
+		assignments: [],
 		people: [
 			{
 				id: "2nd-0",
@@ -187,7 +194,7 @@ beforeEach(() => {
 			let payload =
 				unit === "2" ? wardKpisByWard["1st"] : unit === "3" ? wardKpisByWard["2nd"] : sampleKpis;
 			if (aggregateOnly && unit === "1") {
-				const { people: _people, ...summary } = sampleKpis;
+				const { people: _people, assignments: _assignments, ...summary } = sampleKpis;
 				payload = { ...summary, wards: ["1st"], units: sampleKpis.units.slice(0, 2) };
 			}
 			return Response.json(kpiStatus === 200 ? payload : { error: "Unable to load metrics." }, {
@@ -326,6 +333,45 @@ test("an API session rejection returns the user to sign-in", async () => {
 	assert.ok(document.querySelector("input"));
 });
 
+test("the directory toggle collapses and restores the panel", async () => {
+	sessionStatus = 200;
+	await render();
+	const panel = document.querySelector("#directory-panel");
+	const toggle = document.querySelector(".directory-toggle");
+	assert.equal(panel.getAttribute("aria-label"), "Unit Info");
+	assert.equal(panel.querySelector("h2").textContent, "Unit Info");
+	assert.equal(panel.querySelectorAll(".directory-item").length, 2);
+	assert.deepEqual(
+		[...panel.querySelectorAll(".directory-item")].map((item) => ({
+			calling: item.querySelector("strong").textContent,
+			emails: [...item.querySelectorAll(".directory-emails li")].map((email) => email.textContent),
+		})),
+		[
+			{ calling: "Consultant", emails: ["leader@example.com", "second@example.com"] },
+			{ calling: "President", emails: ["leader@example.com"] },
+		],
+	);
+	assert.match(panel.textContent, /President/);
+	assert.match(panel.textContent, /leader@example.com/);
+	assert.equal(panel.querySelector("input"), null);
+	assert.equal(toggle.getAttribute("aria-label"), "Hide Unit Info");
+	assert.equal(toggle.getAttribute("aria-expanded"), "true");
+	assert.equal(panel.classList.contains("is-collapsed"), false);
+	assert.ok(document.querySelector(".dashboard-content.has-directory"));
+	assert.ok(
+		document.querySelector(".people-section").compareDocumentPosition(panel) &
+			window.Node.DOCUMENT_POSITION_FOLLOWING,
+	);
+	await act(async () => toggle.click());
+	assert.equal(toggle.getAttribute("aria-label"), "Show Unit Info");
+	assert.equal(toggle.getAttribute("aria-expanded"), "false");
+	assert.equal(panel.classList.contains("is-collapsed"), true);
+	assert.equal(document.querySelector(".dashboard-content.has-directory"), null);
+	await act(async () => toggle.click());
+	assert.equal(panel.classList.contains("is-collapsed"), false);
+	assert.ok(document.querySelector(".dashboard-content.has-directory"));
+});
+
 test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	sessionStatus = 200;
 	await render();
@@ -355,7 +401,17 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	);
 	assert.deepEqual(
 		[...document.querySelectorAll(".people-ward")].map((item) => item.textContent),
-		["1st Ward", "2nd Ward", "2nd Ward"],
+		["1st Ward", "2nd Ward"],
+	);
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-group")].map((group) => [
+			group.getAttribute("aria-label"),
+			[...group.querySelectorAll(".people-name")].map((item) => item.textContent),
+		]),
+		[
+			["1st Ward", ["Carter, Melody"]],
+			["2nd Ward", ["Dimas, Samantha", "Planned, Person"]],
+		],
 	);
 	const convertIndicators = document.querySelectorAll(".convert-indicator");
 	assert.equal(convertIndicators.length, 1);
@@ -451,6 +507,10 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 		["Dimas, Samantha"],
 	);
 	assert.equal(document.querySelector(".people-count").textContent, "1");
+	assert.deepEqual(
+		[...document.querySelectorAll(".people-ward")].map((item) => item.textContent),
+		["2nd Ward"],
+	);
 	await act(async () => recentConvertBtn.click());
 	assert.equal(document.querySelectorAll(".people-item").length, 3);
 
@@ -482,6 +542,10 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	});
 	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?unit=3"));
 	assert.ok(document.querySelector("section[aria-label='2nd Ward KPIs']"));
+	assert.match(
+		document.querySelector("#directory-panel").textContent,
+		/No assignments for this unit/,
+	);
 	const secondWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(secondWardCards[0], /Total People10/);
 	assert.match(secondWardCards[2], /Temple Complete %66\.7%/);
@@ -496,6 +560,8 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	});
 	const firstWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(firstWardCards[2], /Temple Complete %N\/A/);
+	assert.match(document.querySelector("#directory-panel").textContent, /ward@example.com/);
+	assert.doesNotMatch(document.querySelector("#directory-panel").textContent, /leader@example.com/);
 });
 
 test("a single assigned ward opens automatically", async () => {
@@ -558,8 +624,11 @@ test("switching units hides the previous scope until the new metrics arrive", as
 	assert.match(document.body.textContent, /Loading metrics/);
 	assert.equal(document.querySelector(".kpi-card"), null);
 	assert.equal(document.querySelector(".people-section"), null);
+	assert.equal(document.querySelector(".directory-panel"), null);
+	assert.equal(document.querySelector(".directory-toggle"), null);
 	await act(async () => resolveMetrics());
 	assert.ok(document.querySelector("section[aria-label='1st Ward KPIs']"));
+	assert.match(document.querySelector("#directory-panel").textContent, /ward@example.com/);
 });
 
 test("a user with multiple assignments can choose another unit after a loading error", async () => {
@@ -594,6 +663,7 @@ test("ancestor-only views show totals without a people list or inaccessible unit
 		"You do not have access to the full details of Stake.",
 	);
 	assert.equal(document.querySelector(".people-section"), null);
+	assert.equal(document.querySelector(".directory-panel"), null);
 	assert.deepEqual(
 		[...document.querySelectorAll("#ward-filter option")].map((option) => option.textContent),
 		["Stake", "1st"],

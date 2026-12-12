@@ -318,6 +318,10 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 				notYetEligible: 45,
 			},
 			people: undefined,
+			assignments: [
+				{ calling: "President", email: "member@example.com" },
+				{ calling: "President", email: "second@example.com" },
+			],
 		},
 	);
 
@@ -345,6 +349,7 @@ test("dashboard KPIs require authentication and support stake and ward filtering
 				})),
 			],
 			selectedUnit: 3,
+			assignments: [],
 			totalPeople: 10,
 			pde: {
 				complete: 3,

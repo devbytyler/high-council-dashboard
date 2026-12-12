@@ -1,6 +1,6 @@
 #root {
 	width: 100%;
-	max-width: 1080px;
+	max-width: 1240px;
 	margin: 0 auto;
 	padding: 1.5rem;
 	box-sizing: border-box;
@@ -19,6 +19,96 @@
 .dashboard {
 	display: grid;
 	gap: 1.5rem;
+}
+
+.dashboard-content {
+	display: grid;
+	gap: 1.5rem;
+}
+
+.dashboard-content.has-directory {
+	grid-template-columns: minmax(0, 1fr) 280px;
+	align-items: start;
+}
+
+.has-directory .directory-panel {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+}
+
+.has-directory .people-section {
+	grid-column: 1;
+	grid-row: 2;
+}
+
+.directory-panel {
+	min-width: 0;
+	padding: 1.25rem;
+	border: 1px solid #dce1e8;
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(20, 36, 62, 0.05);
+}
+
+.directory-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin: -1.25rem -1.25rem 0;
+	padding: 1.25rem;
+	border-bottom: 1px solid #dce1e8;
+}
+
+.directory-header h2 {
+	margin: 0;
+	font-size: 1rem;
+	color: #162a45;
+}
+
+.directory-header p,
+.directory-note {
+	margin: 0.25rem 0 0;
+	color: #607086;
+	font-size: 0.8rem;
+}
+
+.directory-note {
+	margin: 1rem 0;
+}
+
+.directory-list {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.directory-item {
+	display: grid;
+	gap: 0.15rem;
+	padding: 0.8rem 0;
+	border-bottom: 1px solid #edf1f6;
+	color: #607086;
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.directory-item:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.directory-item strong {
+	color: #162a45;
+	font-size: 0.9rem;
+}
+
+.directory-emails {
+	display: grid;
+	gap: 0.15rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
 }
 
 .dashboard-header {
@@ -73,7 +163,8 @@
 	position: relative;
 }
 
-.user-menu-trigger {
+.user-menu-trigger,
+.directory-toggle {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -87,6 +178,7 @@
 }
 
 .user-menu-trigger:hover,
+.directory-toggle:hover,
 .user-menu-trigger[aria-expanded="true"] {
 	background: #f3f6fa;
 	border-color: #b8c4d6;
@@ -329,21 +421,31 @@
 }
 
 .people-item {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
 	padding: 0.75rem 1.5rem;
 	font-size: 0.95rem;
 	color: #162a45;
-	border-bottom: 1px solid #edf1f6;
 }
 
 .people-ward {
-	min-width: 3.75rem;
+	margin: 0;
+	padding: 0.6rem 1.5rem;
+	background: #eaf0f6;
 	font-size: 0.8rem;
 	font-weight: 600;
-	color: #5b6d85;
-	white-space: nowrap;
+	color: #344b69;
+}
+
+.people-item + .people-item::before {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 1.5rem;
+	border-top: 1px solid #d9e1eb;
+	content: "";
 }
 
 .people-name {
@@ -454,10 +556,6 @@
 	color: #8c99ab;
 }
 
-.people-item:last-child {
-	border-bottom: none;
-}
-
 .people-item:hover {
 	background: #f8fafc;
 }
@@ -474,6 +572,28 @@
 	padding: 2rem 1rem;
 	color: #607086;
 	text-align: center;
+}
+
+@media (min-width: 851px) {
+	.directory-panel.is-collapsed {
+		display: none;
+	}
+}
+
+@media (max-width: 850px) {
+	.directory-toggle {
+		display: none;
+	}
+
+	.dashboard-content.has-directory {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.has-directory .directory-panel,
+	.has-directory .people-section {
+		grid-column: auto;
+		grid-row: auto;
+	}
 }
 
 @media (max-width: 720px) {
@@ -496,10 +616,13 @@
 	}
 
 	.people-ward {
-		min-width: 3.35rem;
+		padding: 0.6rem 1rem;
 		font-size: 0.75rem;
 	}
 
+	.people-item + .people-item::before {
+		left: 1rem;
+	}
 	.people-status {
 		gap: 0.3rem;
 	}
@@ -535,6 +658,7 @@
 	}
 
 	.header-action-btn,
+	.directory-toggle,
 	.user-menu,
 	.filter-select-icon,
 	.convert-tooltip,

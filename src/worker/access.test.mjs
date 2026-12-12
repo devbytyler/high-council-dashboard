@@ -205,6 +205,44 @@ test("unit permissions combine while ancestor summaries exclude sibling details"
 	assert.equal((await request("/api/dashboard/kpis?unit=3", { cookie })).status, 200);
 });
 
+test("the directory exposes only assignments directly in a fully readable selected unit", async () => {
+	await env.AUTH_DB.batch([
+		env.AUTH_DB.prepare("INSERT INTO calling (id, title) VALUES (2, 'Consultant')"),
+		env.AUTH_DB.prepare(
+			"INSERT INTO assignment (calling_id, unit_id, email) VALUES (2, 2, 'ward@example.com'), (2, 3, 'sibling@example.com')",
+		),
+	]);
+	assert.equal((await request("/api/dashboard/kpis?unit=2")).status, 401);
+	const cookie = await login();
+	const stake = await (await request("/api/dashboard/kpis?unit=1", { cookie })).json();
+	assert.deepEqual(stake.assignments, [
+		{ calling: "President", email: "member@example.com" },
+		{ calling: "President", email: "second@example.com" },
+	]);
+	const ward = await (await request("/api/dashboard/kpis?unit=2", { cookie })).json();
+	assert.deepEqual(ward.assignments, [{ calling: "Consultant", email: "ward@example.com" }]);
+	const empty = await (await request("/api/dashboard/kpis?unit=4", { cookie })).json();
+	assert.deepEqual(empty.assignments, []);
+
+	await env.AUTH_DB.batch([
+		env.AUTH_DB.prepare(
+			"DELETE FROM assignment WHERE unit_id = 1 AND email = 'member@example.com'",
+		),
+		env.AUTH_DB.prepare(
+			"INSERT INTO assignment (calling_id, unit_id, email) VALUES (2, 2, 'member@example.com')",
+		),
+	]);
+	const ancestor = await (await request("/api/dashboard/kpis?unit=1", { cookie })).json();
+	assert.equal("assignments" in ancestor, false);
+	assert.equal("people" in ancestor, false);
+	const scoped = await (await request("/api/dashboard/kpis?unit=2", { cookie })).json();
+	assert.deepEqual(scoped.assignments, [
+		{ calling: "Consultant", email: "member@example.com" },
+		{ calling: "Consultant", email: "ward@example.com" },
+	]);
+	assert.equal((await request("/api/dashboard/kpis?unit=3", { cookie })).status, 400);
+});
+
 test("one shared calling grants permissions separately in each assigned unit", async () => {
 	await env.AUTH_DB.batch([
 		env.AUTH_DB.prepare("DELETE FROM assignment WHERE email = 'member@example.com'"),

@@ -8,6 +8,8 @@ import {
 	CircleUserRound,
 	Hourglass,
 	LogOut,
+	PanelRightClose,
+	PanelRightOpen,
 	PersonSwimming,
 } from "lucide-react";
 import { useLoginTurnstile } from "./useLoginTurnstile.ts";
@@ -15,6 +17,7 @@ import "./App.css";
 
 type Unit = { id: number; name: string };
 type User = { email: string; assignedUnits: Unit[] };
+type Assignment = { calling: string; email: string };
 type PersonSummary = {
 	id: string;
 	name: string;
@@ -50,6 +53,7 @@ type StakeKpis = {
 		notYetEligible: number;
 	};
 	people?: PersonSummary[];
+	assignments?: Assignment[];
 };
 
 function readLinkError() {
@@ -90,6 +94,15 @@ async function readKpis(response: Response): Promise<StakeKpis> {
 		!Array.isArray(data.units) ||
 		typeof data.selectedUnit !== "number" ||
 		(data.people !== undefined && !Array.isArray(data.people)) ||
+		(data.people !== undefined &&
+			(!Array.isArray(data.assignments) ||
+				!data.assignments.every(
+					(assignment) =>
+						assignment &&
+						typeof assignment.calling === "string" &&
+						typeof assignment.email === "string",
+				))) ||
+		(data.people === undefined && data.assignments !== undefined) ||
 		typeof data.pde?.percent !== "number" ||
 		typeof data.temple?.percent !== "number"
 	) {
@@ -100,6 +113,11 @@ async function readKpis(response: Response): Promise<StakeKpis> {
 
 function formatPercent(value: number) {
 	return `${value.toFixed(1)}%`;
+}
+
+function formatWard(ward: string) {
+	const name = ward.trim();
+	return /\bward$/i.test(name) ? name : `${name} Ward`;
 }
 
 function formatUsername(email: string) {
@@ -188,10 +206,23 @@ function App() {
 	const [loadingKpis, setLoadingKpis] = useState(false);
 	const [kpiError, setKpiError] = useState("");
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
+	const [directoryOpen, setDirectoryOpen] = useState(true);
 	const userMenuRef = useRef<HTMLDivElement>(null);
 	const turnstile = useLoginTurnstile(!checking && !user);
 	const activeUnit =
 		selectedUnit || (user?.assignedUnits.length === 1 ? String(user.assignedUnits[0].id) : "");
+	const directoryAvailable =
+		!loadingKpis &&
+		!kpiError &&
+		kpis !== null &&
+		String(kpis.selectedUnit) === activeUnit &&
+		kpis.assignments !== undefined;
+	const assignmentsByCalling = new Map<string, string[]>();
+	for (const assignment of kpis?.assignments ?? []) {
+		const emails = assignmentsByCalling.get(assignment.calling);
+		if (emails) emails.push(assignment.email);
+		else assignmentsByCalling.set(assignment.calling, [assignment.email]);
+	}
 
 	useEffect(() => {
 		if (!userMenuOpen) return;
@@ -370,6 +401,24 @@ function App() {
 							<ChevronDown className="filter-select-icon" size={16} aria-hidden="true" />
 						</div>
 
+						{directoryAvailable && (
+							<button
+								type="button"
+								className="directory-toggle"
+								aria-label={directoryOpen ? "Hide Unit Info" : "Show Unit Info"}
+								aria-expanded={directoryOpen}
+								aria-controls="directory-panel"
+								title={directoryOpen ? "Hide Unit Info" : "Show Unit Info"}
+								onClick={() => setDirectoryOpen((open) => !open)}
+							>
+								{directoryOpen ? (
+									<PanelRightClose size={18} aria-hidden="true" />
+								) : (
+									<PanelRightOpen size={18} aria-hidden="true" />
+								)}
+							</button>
+						)}
+
 						<div className="user-menu" ref={userMenuRef}>
 							<button
 								type="button"
@@ -413,246 +462,295 @@ function App() {
 					</p>
 				)}
 
-				{!activeUnit ? (
-					<p>Choose an assigned unit to view the dashboard.</p>
-				) : loadingKpis || (kpis && String(kpis.selectedUnit) !== activeUnit && !kpiError) ? (
-					<p role="status">Loading metrics...</p>
-				) : kpiError ? (
-					<p role="alert">{kpiError}</p>
-				) : kpis ? (
-					<section
-						aria-label={`${kpis.scope} KPIs`}
-						className={`kpi-grid${loadingKpis ? " is-loading" : ""}`}
-					>
-						<article className="kpi-card">
-							<h2 className="kpi-label">Total People</h2>
-							<p className="kpi-value">{kpis.totalPeople}</p>
-							<p className="kpi-meta">
-								{kpis.temple.eligible} temple-eligible · {kpis.temple.notYetEligible} not yet
-								eligible
-							</p>
-						</article>
+				<div
+					className={`dashboard-content${directoryAvailable && directoryOpen ? " has-directory" : ""}`}
+				>
+					{!activeUnit ? (
+						<p>Choose an assigned unit to view the dashboard.</p>
+					) : loadingKpis || (kpis && String(kpis.selectedUnit) !== activeUnit && !kpiError) ? (
+						<p role="status">Loading metrics...</p>
+					) : kpiError ? (
+						<p role="alert">{kpiError}</p>
+					) : kpis ? (
+						<section
+							aria-label={`${kpis.scope} KPIs`}
+							className={`kpi-grid${loadingKpis ? " is-loading" : ""}`}
+						>
+							<article className="kpi-card">
+								<h2 className="kpi-label">Total People</h2>
+								<p className="kpi-value">{kpis.totalPeople}</p>
+								<p className="kpi-meta">
+									{kpis.temple.eligible} temple-eligible · {kpis.temple.notYetEligible} not yet
+									eligible
+								</p>
+							</article>
 
-						<article className="kpi-card">
-							<h2 className="kpi-label">PDE Complete %</h2>
-							<p className="kpi-value">{formatPercent(kpis.pde.percent)}</p>
-							<div
-								className="progress-track"
-								role="progressbar"
-								aria-label="PDE completion"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={Math.round(kpis.pde.percent)}
-							>
+							<article className="kpi-card">
+								<h2 className="kpi-label">PDE Complete %</h2>
+								<p className="kpi-value">{formatPercent(kpis.pde.percent)}</p>
 								<div
-									className="progress-fill"
-									style={{ width: `${Math.min(100, Math.max(0, kpis.pde.percent))}%` }}
-								/>
-							</div>
-							<p className="kpi-meta">
-								{kpis.pde.complete} of {kpis.pde.total} complete · {kpis.pde.planned} planned ·{" "}
-								{kpis.pde.deferred} deferred
-							</p>
-						</article>
+									className="progress-track"
+									role="progressbar"
+									aria-label="PDE completion"
+									aria-valuemin={0}
+									aria-valuemax={100}
+									aria-valuenow={Math.round(kpis.pde.percent)}
+								>
+									<div
+										className="progress-fill"
+										style={{ width: `${Math.min(100, Math.max(0, kpis.pde.percent))}%` }}
+									/>
+								</div>
+								<p className="kpi-meta">
+									{kpis.pde.complete} of {kpis.pde.total} complete · {kpis.pde.planned} planned ·{" "}
+									{kpis.pde.deferred} deferred
+								</p>
+							</article>
 
-						<article className="kpi-card">
-							<h2 className="kpi-label">Temple Complete %</h2>
-							<p className="kpi-value">
-								{kpis.temple.eligible === 0 ? "N/A" : formatPercent(kpis.temple.percent)}
-							</p>
-							<div
-								className="progress-track"
-								role="progressbar"
-								aria-label="Temple completion"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={Math.round(kpis.temple.percent)}
-							>
+							<article className="kpi-card">
+								<h2 className="kpi-label">Temple Complete %</h2>
+								<p className="kpi-value">
+									{kpis.temple.eligible === 0 ? "N/A" : formatPercent(kpis.temple.percent)}
+								</p>
 								<div
-									className="progress-fill progress-fill--temple"
-									style={{ width: `${Math.min(100, Math.max(0, kpis.temple.percent))}%` }}
-								/>
-							</div>
-							<p className="kpi-meta">
-								{kpis.temple.eligible === 0
-									? `0 eligible · ${kpis.temple.notYetEligible} not yet eligible`
-									: `${kpis.temple.complete} of ${kpis.temple.eligible} eligible · ${kpis.temple.planned} planned`}
-							</p>
-						</article>
-					</section>
-				) : null}
+									className="progress-track"
+									role="progressbar"
+									aria-label="Temple completion"
+									aria-valuemin={0}
+									aria-valuemax={100}
+									aria-valuenow={Math.round(kpis.temple.percent)}
+								>
+									<div
+										className="progress-fill progress-fill--temple"
+										style={{ width: `${Math.min(100, Math.max(0, kpis.temple.percent))}%` }}
+									/>
+								</div>
+								<p className="kpi-meta">
+									{kpis.temple.eligible === 0
+										? `0 eligible · ${kpis.temple.notYetEligible} not yet eligible`
+										: `${kpis.temple.complete} of ${kpis.temple.eligible} eligible · ${kpis.temple.planned} planned`}
+								</p>
+							</article>
+						</section>
+					) : null}
 
-				{!loadingKpis &&
+					{!loadingKpis &&
+						!kpiError &&
+						kpis &&
+						String(kpis.selectedUnit) === activeUnit &&
+						!kpis.people && (
+							<p className="access-message">
+								You do not have access to the full details of {kpis.scope}.
+							</p>
+						)}
+
+					{!loadingKpis &&
 					!kpiError &&
 					kpis &&
 					String(kpis.selectedUnit) === activeUnit &&
-					!kpis.people && (
-						<p className="access-message">
-							You do not have access to the full details of {kpis.scope}.
-						</p>
-					)}
+					kpis.people
+						? (() => {
+								const visiblePeople = kpis.people.filter(
+									(person) =>
+										(!recentConvertOnly || person.convert) &&
+										(!templeEligibleOnly || person.templeEligible),
+								);
+								const peopleByWard = new Map<string, PersonSummary[]>();
+								for (const person of visiblePeople) {
+									const group = peopleByWard.get(person.ward);
+									if (group) group.push(person);
+									else peopleByWard.set(person.ward, [person]);
+								}
+								const emptyMessage =
+									recentConvertOnly && templeEligibleOnly
+										? "No temple-eligible recent converts in this view."
+										: recentConvertOnly
+											? "No recent converts in this view."
+											: templeEligibleOnly
+												? "No temple-eligible people in this view."
+												: "No people in this view.";
+								return (
+									<section
+										aria-label="People"
+										className={`people-section${loadingKpis ? " is-loading" : ""}`}
+									>
+										<div className="people-header">
+											<div className="people-title-group">
+												<h2>People</h2>
+												<span className="people-count">{visiblePeople.length}</span>
+											</div>
+											<div className="people-filters">
+												<button
+													type="button"
+													className={`filter-pill${recentConvertOnly ? " is-active" : ""}`}
+													aria-pressed={recentConvertOnly}
+													onClick={() => setRecentConvertOnly((active) => !active)}
+												>
+													Recent Convert
+												</button>
+												<button
+													type="button"
+													className={`filter-pill${templeEligibleOnly ? " is-active" : ""}`}
+													aria-pressed={templeEligibleOnly}
+													onClick={() => setTempleEligibleOnly((active) => !active)}
+												>
+													Temple Eligible
+												</button>
+											</div>
+										</div>
+										{visiblePeople.length === 0 ? (
+											<p className="people-empty">{emptyMessage}</p>
+										) : (
+											[...peopleByWard].map(([ward, people]) => (
+												<section className="people-group" key={ward} aria-label={formatWard(ward)}>
+													<h3 className="people-ward">{formatWard(ward)}</h3>
+													<ul className="people-list">
+														{people.map((person) => {
+															const tooltipOpen = openConvertTooltipId === person.id;
+															const convertLabel = person.convert
+																? formatConvertTooltip(person.baptismDate)
+																: "";
+															return (
+																<li key={person.id} className="people-item">
+																	<span className="people-name">{person.name}</span>
+																	<div className="people-status">
+																		{person.convert && (
+																			<span
+																				className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
+																			>
+																				<button
+																					type="button"
+																					className="convert-indicator"
+																					aria-label={convertLabel}
+																					aria-expanded={tooltipOpen}
+																					onClick={() =>
+																						setOpenConvertTooltipId((current) =>
+																							current === person.id ? null : person.id,
+																						)
+																					}
+																				>
+																					<PersonSwimming size={16} aria-hidden="true" />
+																				</button>
+																				<span role="tooltip" className="convert-tooltip">
+																					{convertLabel}
+																				</span>
+																			</span>
+																		)}
+																		<span
+																			className={`status-pill status-pill--pde${
+																				person.pdeComplete
+																					? " is-complete"
+																					: person.pdePlanned
+																						? " is-planned"
+																						: person.pdeDeferred
+																							? " is-deferred"
+																							: ""
+																			}`}
+																			aria-label={
+																				person.pdeComplete
+																					? "PDE complete"
+																					: person.pdePlanned
+																						? "PDE planned"
+																						: person.pdeDeferred
+																							? "PDE deferred"
+																							: "PDE incomplete"
+																			}
+																			title={
+																				person.pdePlanned
+																					? "PDE planned"
+																					: person.pdeDeferred
+																						? "PDE deferred"
+																						: undefined
+																			}
+																		>
+																			{person.pdeComplete && (
+																				<Check size={12} strokeWidth={2.75} aria-hidden="true" />
+																			)}
+																			{person.pdePlanned && (
+																				<Calendar size={11} strokeWidth={2.4} aria-hidden="true" />
+																			)}
+																			{person.pdeDeferred && (
+																				<Ban size={12} strokeWidth={2.5} aria-hidden="true" />
+																			)}
+																			<span>PDE</span>
+																		</span>
+																		<span
+																			className={`status-pill status-pill--temple${
+																				person.templeComplete
+																					? " is-complete"
+																					: !person.templeEligible
+																						? " is-waiting"
+																						: ""
+																			}`}
+																			aria-label={
+																				person.templeComplete
+																					? "Temple complete"
+																					: !person.templeEligible
+																						? "Temple not yet eligible"
+																						: "Temple incomplete"
+																			}
+																			title={
+																				!person.templeComplete && !person.templeEligible
+																					? "Not yet eligible"
+																					: undefined
+																			}
+																		>
+																			{person.templeComplete && (
+																				<Check size={12} strokeWidth={2.75} aria-hidden="true" />
+																			)}
+																			{!person.templeComplete && !person.templeEligible && (
+																				<Hourglass
+																					size={11}
+																					strokeWidth={2.25}
+																					aria-hidden="true"
+																				/>
+																			)}
+																			<span>Temple</span>
+																		</span>
+																	</div>
+																</li>
+															);
+														})}
+													</ul>
+												</section>
+											))
+										)}
+									</section>
+								);
+							})()
+						: null}
 
-				{!loadingKpis &&
-				!kpiError &&
-				kpis &&
-				String(kpis.selectedUnit) === activeUnit &&
-				kpis.people
-					? (() => {
-							const visiblePeople = kpis.people.filter(
-								(person) =>
-									(!recentConvertOnly || person.convert) &&
-									(!templeEligibleOnly || person.templeEligible),
-							);
-							const emptyMessage =
-								recentConvertOnly && templeEligibleOnly
-									? "No temple-eligible recent converts in this view."
-									: recentConvertOnly
-										? "No recent converts in this view."
-										: templeEligibleOnly
-											? "No temple-eligible people in this view."
-											: "No people in this view.";
-							return (
-								<section
-									aria-label="People"
-									className={`people-section${loadingKpis ? " is-loading" : ""}`}
-								>
-									<div className="people-header">
-										<div className="people-title-group">
-											<h2>People</h2>
-											<span className="people-count">{visiblePeople.length}</span>
-										</div>
-										<div className="people-filters">
-											<button
-												type="button"
-												className={`filter-pill${recentConvertOnly ? " is-active" : ""}`}
-												aria-pressed={recentConvertOnly}
-												onClick={() => setRecentConvertOnly((active) => !active)}
-											>
-												Recent Convert
-											</button>
-											<button
-												type="button"
-												className={`filter-pill${templeEligibleOnly ? " is-active" : ""}`}
-												aria-pressed={templeEligibleOnly}
-												onClick={() => setTempleEligibleOnly((active) => !active)}
-											>
-												Temple Eligible
-											</button>
-										</div>
-									</div>
-									{visiblePeople.length === 0 ? (
-										<p className="people-empty">{emptyMessage}</p>
-									) : (
-										<ul className="people-list">
-											{visiblePeople.map((person) => {
-												const tooltipOpen = openConvertTooltipId === person.id;
-												const convertLabel = person.convert
-													? formatConvertTooltip(person.baptismDate)
-													: "";
-												return (
-													<li key={person.id} className="people-item">
-														<span className="people-ward">{person.ward} Ward</span>
-														<span className="people-name">{person.name}</span>
-														<div className="people-status">
-															{person.convert && (
-																<span
-																	className={`convert-indicator-wrap${tooltipOpen ? " is-open" : ""}`}
-																>
-																	<button
-																		type="button"
-																		className="convert-indicator"
-																		aria-label={convertLabel}
-																		aria-expanded={tooltipOpen}
-																		onClick={() =>
-																			setOpenConvertTooltipId((current) =>
-																				current === person.id ? null : person.id,
-																			)
-																		}
-																	>
-																		<PersonSwimming size={16} aria-hidden="true" />
-																	</button>
-																	<span role="tooltip" className="convert-tooltip">
-																		{convertLabel}
-																	</span>
-																</span>
-															)}
-															<span
-																className={`status-pill status-pill--pde${
-																	person.pdeComplete
-																		? " is-complete"
-																		: person.pdePlanned
-																			? " is-planned"
-																			: person.pdeDeferred
-																				? " is-deferred"
-																				: ""
-																}`}
-																aria-label={
-																	person.pdeComplete
-																		? "PDE complete"
-																		: person.pdePlanned
-																			? "PDE planned"
-																			: person.pdeDeferred
-																				? "PDE deferred"
-																				: "PDE incomplete"
-																}
-																title={
-																	person.pdePlanned
-																		? "PDE planned"
-																		: person.pdeDeferred
-																			? "PDE deferred"
-																			: undefined
-																}
-															>
-																{person.pdeComplete && (
-																	<Check size={12} strokeWidth={2.75} aria-hidden="true" />
-																)}
-																{person.pdePlanned && (
-																	<Calendar size={11} strokeWidth={2.4} aria-hidden="true" />
-																)}
-																{person.pdeDeferred && (
-																	<Ban size={12} strokeWidth={2.5} aria-hidden="true" />
-																)}
-																<span>PDE</span>
-															</span>
-															<span
-																className={`status-pill status-pill--temple${
-																	person.templeComplete
-																		? " is-complete"
-																		: !person.templeEligible
-																			? " is-waiting"
-																			: ""
-																}`}
-																aria-label={
-																	person.templeComplete
-																		? "Temple complete"
-																		: !person.templeEligible
-																			? "Temple not yet eligible"
-																			: "Temple incomplete"
-																}
-																title={
-																	!person.templeComplete && !person.templeEligible
-																		? "Not yet eligible"
-																		: undefined
-																}
-															>
-																{person.templeComplete && (
-																	<Check size={12} strokeWidth={2.75} aria-hidden="true" />
-																)}
-																{!person.templeComplete && !person.templeEligible && (
-																	<Hourglass size={11} strokeWidth={2.25} aria-hidden="true" />
-																)}
-																<span>Temple</span>
-															</span>
-														</div>
-													</li>
-												);
-											})}
-										</ul>
-									)}
-								</section>
-							);
-						})()
-					: null}
+					{directoryAvailable && kpis?.assignments && (
+						<aside
+							id="directory-panel"
+							className={`directory-panel${directoryOpen ? "" : " is-collapsed"}`}
+							aria-label="Unit Info"
+						>
+							<div className="directory-header">
+								<div>
+									<h2>Unit Info</h2>
+									<p>{kpis.scope}</p>
+								</div>
+							</div>
+							{kpis.assignments.length ? (
+								<ul className="directory-list">
+									{[...assignmentsByCalling].map(([calling, emails]) => (
+										<li key={calling} className="directory-item">
+											<strong>{calling}</strong>
+											<ul className="directory-emails">
+												{emails.map((email) => (
+													<li key={email}>{email}</li>
+												))}
+											</ul>
+										</li>
+									))}
+								</ul>
+							) : (
+								<p className="directory-note">No assignments for this unit.</p>
+							)}
+						</aside>
+					)}
+				</div>
 			</main>
 		);
 	}

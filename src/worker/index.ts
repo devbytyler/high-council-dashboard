@@ -356,6 +356,18 @@ app.get("/api/dashboard/kpis", async (c) => {
 			.map((unit) => unit.name)
 			.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
 		const { people, ...summary } = kpis;
+		const assignments = access.readable.has(selected.id)
+			? (
+					await c.env.AUTH_DB.prepare(
+						`SELECT c.title AS calling, a.email
+						 FROM assignment a JOIN calling c ON c.id = a.calling_id
+						 WHERE a.unit_id = ?
+						 ORDER BY c.title COLLATE NOCASE, a.email COLLATE NOCASE`,
+					)
+						.bind(selected.id)
+						.all<{ calling: string; email: string }>()
+				).results
+			: undefined;
 		return c.json({
 			...summary,
 			scope: selected.name,
@@ -363,7 +375,7 @@ app.get("/api/dashboard/kpis", async (c) => {
 			wards,
 			units,
 			selectedUnit: selected.id,
-			...(access.readable.has(selected.id) ? { people } : {}),
+			...(assignments !== undefined ? { people, assignments } : {}),
 		});
 	} catch {
 		console.error("Dashboard unit or spreadsheet configuration is invalid.");

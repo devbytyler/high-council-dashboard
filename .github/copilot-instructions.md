@@ -6,7 +6,7 @@
 - `pnpm dev` serves React and the Worker together through Vite. Configure local auth using `.dev.vars.example` and apply `pnpm exec wrangler d1 migrations apply AUTH_DB --local` first. `GOOGLE_SHEET_CSV_URL` is optional.
 - `pnpm build` type-checks and builds the client and Worker. `pnpm check` also exercises a Wrangler deploy dry run.
 - Run `pnpm validate` regularly during implementation and before handoff. It runs formatting (`pnpm fmt:check`), lint (`pnpm lint`), type-checking, Knip, and tests in parallel. The pre-commit hook fixes staged files, then runs type-checking, Knip, and tests in parallel.
-- `pnpm test` runs both `node:test` suites. To run one test, put the name filter before the file:
+- `pnpm test` runs the `node:test` suites. To run one test, put the name filter before the file:
 
   ```sh
   node --test --test-name-pattern='dashboard KPIs require authentication' src/worker/index.test.mjs

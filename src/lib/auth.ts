@@ -46,6 +46,8 @@ export function createAuth(options: {
 			magicLink({
 				storeToken: "hashed",
 				async sendMagicLink({ email, url }) {
+					const link = new URL(url);
+					link.searchParams.delete("errorCallbackURL");
 					const response = await fetch(RESEND_URL, {
 						method: "POST",
 						headers: {
@@ -57,7 +59,7 @@ export function createAuth(options: {
 							from: options.resendFrom,
 							to: email,
 							subject: "Sign in to the Temple and Family History dashboard",
-							text: `Open this one-time link to sign in:\n\n${url}\n\nThe link expires in five minutes. If you did not request it, ignore this email.`,
+							text: `Open this one-time link to sign in:\n\n${link}\n\nThe link expires in five minutes. If you did not request it, ignore this email.`,
 						}),
 					});
 					if (!response.ok) {

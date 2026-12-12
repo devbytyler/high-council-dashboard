@@ -210,6 +210,7 @@ test("requesting a sign-in link does not start a session; redeeming it does", as
 
 	const link = latestLink();
 	assert.equal(link.origin, origin);
+	assert.equal(link.searchParams.has("errorCallbackURL"), false);
 	const stored = await env.AUTH_DB.prepare("SELECT identifier FROM verification").first(
 		"identifier",
 	);
@@ -226,7 +227,10 @@ test("requesting a sign-in link does not start a session; redeeming it does", as
 	}
 	const cookie = setCookie.split(";")[0];
 	const session = await request("/api/session", { cookie });
-	assert.deepEqual(await session.json(), { email: "member@example.com" });
+	assert.deepEqual(await session.json(), {
+		email: "member@example.com",
+		assignedUnits: [{ id: 1, name: "Stake" }],
+	});
 	assert.equal(session.headers.get("cache-control"), "no-store");
 	assert.equal((await request("/api/", { cookie })).status, 200);
 	assert.equal((await request("/api/dashboard/kpis")).status, 401);
@@ -283,6 +287,9 @@ test("unit permissions combine while ancestor summaries exclude sibling details"
 		),
 	]);
 	const cookie = await login();
+	assert.deepEqual((await (await request("/api/session", { cookie })).json()).assignedUnits, [
+		{ id: 2, name: "1st" },
+	]);
 	const access = await loadAccess(env.AUTH_DB, "member@example.com");
 	assert.deepEqual([...access.readable], [2]);
 	assert.deepEqual([...access.manageable], [2]);
@@ -301,10 +308,18 @@ test("unit permissions combine while ancestor summaries exclude sibling details"
 	await env.AUTH_DB.prepare(
 		"INSERT INTO assignment (calling_id, unit_id, email) VALUES (3, 3, 'member@example.com')",
 	).run();
+	await env.AUTH_DB.prepare(
+		"INSERT INTO assignment (calling_id, unit_id, email) VALUES (3, 2, 'member@example.com')",
+	).run();
+	assert.deepEqual((await (await request("/api/session", { cookie })).json()).assignedUnits, [
+		{ id: 2, name: "1st" },
+		{ id: 3, name: "2nd" },
+	]);
 	const combined = await loadAccess(env.AUTH_DB, "member@example.com");
 	assert.deepEqual([...combined.readable], [2, 3]);
 	assert.deepEqual([...combined.manageable], [2]);
 	await env.AUTH_DB.prepare("DELETE FROM assignment WHERE calling_id = 2").run();
+	await env.AUTH_DB.prepare("DELETE FROM assignment WHERE calling_id = 3 AND unit_id = 2").run();
 	assert.equal((await request("/api/session", { cookie })).status, 200);
 	assert.equal((await request("/api/dashboard/kpis?unit=2", { cookie })).status, 400);
 	assert.equal((await request("/api/dashboard/kpis?unit=3", { cookie })).status, 200);
@@ -344,7 +359,9 @@ test("invalid hierarchy, spreadsheet mapping and database failures fail closed",
 		env.AUTH_DB.prepare("UPDATE unit SET parent_id = 1 WHERE id = 3"),
 		env.AUTH_DB.prepare("UPDATE unit SET name = 'unmapped' WHERE id = 3"),
 	]);
-	assert.equal((await request("/api/dashboard/kpis", { cookie })).status, 503);
+	const unmapped = await request("/api/dashboard/kpis", { cookie });
+	assert.equal(unmapped.status, 503);
+	assert.match((await unmapped.json()).error, /spreadsheet ward does not match a configured unit/i);
 	assert.equal(
 		(
 			await request(
@@ -559,8 +576,10 @@ test("magic links are single-use under concurrent redemption and expire", async 
 	await env.AUTH_DB.prepare("UPDATE verification SET expiresAt = ?")
 		.bind(new Date(Date.now() - 1_000).toISOString())
 		.run();
-	const expired = await request(latestLink());
-	assert.match(expired.headers.get("location"), /INVALID_TOKEN/);
+	const expiredLink = latestLink();
+	expiredLink.searchParams.set("errorCallbackURL", "https://other.example");
+	const expired = await request(expiredLink);
+	assert.equal(expired.headers.get("location"), `${origin}/?login=link&error=INVALID_TOKEN`);
 	assert.equal(sessionCookie(expired), undefined);
 });
 

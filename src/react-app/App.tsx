@@ -13,7 +13,8 @@ import {
 import { useLoginTurnstile } from "./useLoginTurnstile.ts";
 import "./App.css";
 
-type User = { email: string };
+type Unit = { id: number; name: string };
+type User = { email: string; assignedUnits: Unit[] };
 type PersonSummary = {
 	id: string;
 	name: string;
@@ -31,7 +32,7 @@ type StakeKpis = {
 	scope: string;
 	selectedWard: string | null;
 	wards: string[];
-	units: { id: number; name: string }[];
+	units: Unit[];
 	selectedUnit: number;
 	totalPeople: number;
 	pde: {
@@ -61,11 +62,21 @@ function readLinkError() {
 }
 
 async function readUser(response: Response): Promise<User> {
-	const data = (await response.json()) as User & { error?: string };
+	const data = (await response.json()) as Partial<User> & { error?: string };
 	if (!response.ok) {
 		throw new Error(data.error ?? "Unable to connect. Please try again.");
 	}
-	return { email: data.email };
+	if (
+		typeof data.email !== "string" ||
+		!Array.isArray(data.assignedUnits) ||
+		data.assignedUnits.length === 0 ||
+		!data.assignedUnits.every(
+			(unit) => unit && typeof unit.id === "number" && typeof unit.name === "string",
+		)
+	) {
+		throw new Error("Unable to check access. Please try again.");
+	}
+	return { email: data.email, assignedUnits: data.assignedUnits };
 }
 
 async function readKpis(response: Response): Promise<StakeKpis> {
@@ -179,6 +190,8 @@ function App() {
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const userMenuRef = useRef<HTMLDivElement>(null);
 	const turnstile = useLoginTurnstile(!checking && !user);
+	const activeUnit =
+		selectedUnit || (user?.assignedUnits.length === 1 ? String(user.assignedUnits[0].id) : "");
 
 	useEffect(() => {
 		if (!userMenuOpen) return;
@@ -250,10 +263,9 @@ function App() {
 			setLoadingKpis(false);
 			return;
 		}
+		if (!activeUnit) return;
 		const controller = new AbortController();
-		const url = selectedUnit
-			? `/api/dashboard/kpis?unit=${encodeURIComponent(selectedUnit)}`
-			: "/api/dashboard/kpis";
+		const url = `/api/dashboard/kpis?unit=${encodeURIComponent(activeUnit)}`;
 		setLoadingKpis(true);
 		setKpiError("");
 		fetch(url, { signal: controller.signal })
@@ -274,7 +286,7 @@ function App() {
 				if (!controller.signal.aborted) setLoadingKpis(false);
 			});
 		return () => controller.abort();
-	}, [user, selectedUnit]);
+	}, [user, activeUnit]);
 
 	async function signIn(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -334,12 +346,22 @@ function App() {
 								id="ward-filter"
 								aria-label="Filter by unit"
 								className="filter-select"
-								value={selectedUnit || String(kpis?.selectedUnit ?? "")}
+								value={activeUnit}
 								onChange={(event) => setSelectedUnit(event.target.value)}
-								disabled={loadingKpis && !kpis}
+								disabled={!kpis && !!activeUnit && (!kpiError || user.assignedUnits.length === 1)}
 							>
-								{!kpis && <option value="">Loading units...</option>}
-								{(kpis?.units ?? []).map((unit) => (
+								{!activeUnit && <option value="">Choose a unit</option>}
+								{!kpis && activeUnit && (!kpiError || user.assignedUnits.length === 1) && (
+									<option value={activeUnit}>
+										{kpiError ? "Units unavailable" : "Loading units..."}
+									</option>
+								)}
+								{(
+									kpis?.units ??
+									(!activeUnit || (kpiError && user.assignedUnits.length > 1)
+										? user.assignedUnits
+										: [])
+								).map((unit) => (
 									<option key={unit.id} value={unit.id}>
 										{unit.name}
 									</option>
@@ -391,7 +413,9 @@ function App() {
 					</p>
 				)}
 
-				{loadingKpis && !kpis ? (
+				{!activeUnit ? (
+					<p>Choose an assigned unit to view the dashboard.</p>
+				) : loadingKpis || (kpis && String(kpis.selectedUnit) !== activeUnit && !kpiError) ? (
 					<p role="status">Loading metrics...</p>
 				) : kpiError ? (
 					<p role="alert">{kpiError}</p>
@@ -458,11 +482,17 @@ function App() {
 					</section>
 				) : null}
 
-				{!kpiError && kpis && !kpis.people && (
-					<p>Only aggregate totals are available for this unit.</p>
-				)}
+				{!loadingKpis &&
+					!kpiError &&
+					kpis &&
+					String(kpis.selectedUnit) === activeUnit &&
+					!kpis.people && <p>Only aggregate totals are available for this unit.</p>}
 
-				{!kpiError && kpis?.people
+				{!loadingKpis &&
+				!kpiError &&
+				kpis &&
+				String(kpis.selectedUnit) === activeUnit &&
+				kpis.people
 					? (() => {
 							const visiblePeople = kpis.people.filter(
 								(person) =>

@@ -290,7 +290,15 @@ app.use("/api/*", async (c, next) => {
 	await next();
 });
 
-app.get("/api/session", (c) => c.json({ email: c.get("email") }));
+app.get("/api/session", (c) =>
+	c.json({
+		email: c.get("email"),
+		assignedUnits: c
+			.get("access")
+			.units.filter((unit) => unit.assigned)
+			.map((unit) => ({ id: unit.id, name: unit.name })),
+	}),
+);
 app.get("/api/dashboard/kpis", async (c) => {
 	let csvText: string;
 	try {
@@ -305,7 +313,13 @@ app.get("/api/dashboard/kpis", async (c) => {
 		const leafByName = new Map(access.leaves.map((unit) => [unit.name, unit]));
 		const records = parseTempleFocusCsv(csvText);
 		if (records.some((record) => !leafByName.has(record.ward))) {
-			throw new Error("Spreadsheet contains an unmapped ward.");
+			console.error("Dashboard spreadsheet contains an unmapped ward.");
+			return c.json(
+				{
+					error: "A spreadsheet ward does not match a configured unit. Contact the administrator.",
+				},
+				503,
+			);
 		}
 		const unitParam = c.req.query("unit");
 		const wardParam = c.req.query("ward");

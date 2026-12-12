@@ -23,6 +23,7 @@ let kpiStatus;
 let widgetOptions;
 let resetWidgets;
 let aggregateOnly;
+let assignedUnits;
 
 const sampleKpis = {
 	scope: "Stake",
@@ -167,6 +168,7 @@ beforeEach(() => {
 	widgetOptions = undefined;
 	resetWidgets = [];
 	aggregateOnly = false;
+	assignedUnits = [{ id: 1, name: "Stake" }];
 	window.turnstile = {
 		render(_container, options) {
 			widgetOptions = options;
@@ -184,7 +186,7 @@ beforeEach(() => {
 			const unit = url.searchParams.get("unit");
 			let payload =
 				unit === "2" ? wardKpisByWard["1st"] : unit === "3" ? wardKpisByWard["2nd"] : sampleKpis;
-			if (aggregateOnly && !unit) {
+			if (aggregateOnly && unit === "1") {
 				const { people: _people, ...summary } = sampleKpis;
 				payload = { ...summary, wards: ["1st"], units: sampleKpis.units.slice(0, 2) };
 			}
@@ -196,7 +198,7 @@ beforeEach(() => {
 		const payload =
 			status === 200
 				? path === "/api/session"
-					? { email }
+					? { email, assignedUnits }
 					: { success: true }
 				: { error: "Access denied." };
 		return Response.json(payload, { status });
@@ -327,7 +329,8 @@ test("an API session rejection returns the user to sign-in", async () => {
 test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	sessionStatus = 200;
 	await render();
-	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis").length, 1);
+	assert.equal(requests.filter(({ path }) => path === "/api/dashboard/kpis?unit=1").length, 1);
+	assert.ok(document.querySelector("section[aria-label='Stake KPIs']"));
 	assert.ok(document.querySelector(".user-menu svg.user-avatar"));
 	assert.equal(document.querySelector(".user-menu-trigger").textContent, "");
 	assert.equal(document.querySelector(".header-action-btn"), null);
@@ -478,6 +481,7 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 		select.dispatchEvent(new window.Event("change", { bubbles: true }));
 	});
 	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?unit=3"));
+	assert.ok(document.querySelector("section[aria-label='2nd Ward KPIs']"));
 	const secondWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(secondWardCards[0], /Total People10/);
 	assert.match(secondWardCards[2], /Temple Complete %66\.7%/);
@@ -492,6 +496,93 @@ test("signed-in dashboard fetches and renders stake-wide KPIs", async () => {
 	});
 	const firstWardCards = [...document.querySelectorAll(".kpi-card")].map((c) => c.textContent);
 	assert.match(firstWardCards[2], /Temple Complete %N\/A/);
+});
+
+test("a single assigned ward opens automatically", async () => {
+	sessionStatus = 200;
+	assignedUnits = [{ id: 2, name: "1st" }];
+	await render();
+	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?unit=2"));
+	assert.equal(document.querySelector("#ward-filter").value, "2");
+	assert.ok(document.querySelector("section[aria-label='1st Ward KPIs']"));
+});
+
+test("multiple assigned units require a choice before loading metrics", async () => {
+	sessionStatus = 200;
+	assignedUnits = [
+		{ id: 2, name: "1st" },
+		{ id: 3, name: "2nd" },
+	];
+	await render();
+	const select = document.querySelector("#ward-filter");
+	assert.deepEqual(
+		[...select.options].map((option) => option.textContent),
+		["Choose a unit", "1st", "2nd"],
+	);
+	assert.match(document.body.textContent, /Choose an assigned unit/);
+	assert.equal(
+		requests.some(({ path }) => path.startsWith("/api/dashboard/")),
+		false,
+	);
+	assert.equal(document.querySelector(".kpi-card"), null);
+	await act(async () => {
+		select.value = "3";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.ok(requests.some(({ path }) => path === "/api/dashboard/kpis?unit=3"));
+	assert.ok(document.querySelector("section[aria-label='2nd Ward KPIs']"));
+	assert.deepEqual(
+		[...select.options].map((option) => option.textContent),
+		["Stake", "1st", "2nd"],
+	);
+});
+
+test("switching units hides the previous scope until the new metrics arrive", async () => {
+	sessionStatus = 200;
+	await render();
+	const fetchMetrics = globalThis.fetch;
+	let resolveMetrics;
+	globalThis.fetch = (path, options) => {
+		if (path === "/api/dashboard/kpis?unit=2") {
+			return new Promise((resolve) => {
+				resolveMetrics = () => resolve(Response.json(wardKpisByWard["1st"]));
+			});
+		}
+		return fetchMetrics(path, options);
+	};
+	await act(async () => {
+		const select = document.querySelector("#ward-filter");
+		select.value = "2";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.match(document.body.textContent, /Loading metrics/);
+	assert.equal(document.querySelector(".kpi-card"), null);
+	assert.equal(document.querySelector(".people-section"), null);
+	await act(async () => resolveMetrics());
+	assert.ok(document.querySelector("section[aria-label='1st Ward KPIs']"));
+});
+
+test("a user with multiple assignments can choose another unit after a loading error", async () => {
+	sessionStatus = 200;
+	kpiStatus = 500;
+	assignedUnits = [
+		{ id: 2, name: "1st" },
+		{ id: 3, name: "2nd" },
+	];
+	await render();
+	const select = document.querySelector("#ward-filter");
+	await act(async () => {
+		select.value = "2";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.equal(document.querySelector("[role='alert']").textContent, "Unable to load metrics.");
+	assert.equal(select.disabled, false);
+	kpiStatus = 200;
+	await act(async () => {
+		select.value = "3";
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	assert.ok(document.querySelector("section[aria-label='2nd Ward KPIs']"));
 });
 
 test("ancestor-only views show totals without a people list or inaccessible units", async () => {
@@ -518,6 +609,9 @@ test("KPI fetch failure displays an error alert", async () => {
 	await render();
 	assert.equal(document.querySelector("[role='alert']").textContent, "Unable to load metrics.");
 	assert.equal(document.querySelectorAll(".kpi-card").length, 0);
+	const select = document.querySelector("#ward-filter");
+	assert.equal(select.textContent, "Units unavailable");
+	assert.equal(select.disabled, true);
 });
 
 test("formatConvertTooltip formats baptism dates as time-ago and falls back cleanly", () => {

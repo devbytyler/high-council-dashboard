@@ -156,7 +156,7 @@ before(async () => {
 		plugins: [react()],
 		server: { middlewareMode: true, watch: null },
 	});
-	({ default: App, formatConvertTooltip } = await server.ssrLoadModule("/src/react-app/App.tsx"));
+	({ default: App, formatConvertTooltip } = await server.ssrLoadModule("/src/client/App.tsx"));
 });
 
 beforeEach(() => {

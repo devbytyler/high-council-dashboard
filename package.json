@@ -36,7 +36,7 @@
 	},
 	"private": true,
 	"scripts": {
-		"test": "node --test src/worker/*.test.mjs src/react-app/App.test.mjs",
+		"test": "node --test src/worker/*.test.mjs src/client/App.test.mjs",
 		"build": "tsc -b && vite build",
 		"cf-typegen": "wrangler types --env-file .dev.vars.example",
 		"check": "tsc && vite build && wrangler deploy --dry-run",
